@@ -20,6 +20,12 @@ type Props = {
   /** Opcional: si se pasa, aparece el boton de descargar. */
   onDownload?: () => void;
   downloading?: boolean;
+  /**
+   * Opcional: permite seleccionar sin volver a la cuadricula. Cierra el ciclo
+   * "la veo, me convence, la agrego".
+   */
+  selected?: boolean;
+  onToggleSelect?: () => void;
 };
 
 /**
@@ -38,6 +44,8 @@ export default function MediaViewer({
   onClose,
   onDownload,
   downloading = false,
+  selected = false,
+  onToggleSelect,
 }: Props) {
   // Solo se carga el video cuando el visor esta abierto: asi no queda un
   // reproductor consumiendo memoria detras de la cuadricula.
@@ -93,19 +101,42 @@ export default function MediaViewer({
         </View>
 
         {/* Pie */}
-        {onDownload && (
-          <View className="px-4 pb-10 pt-3">
-            <TouchableOpacity
-              onPress={onDownload}
-              disabled={downloading}
-              style={{ opacity: downloading ? 0.5 : 1 }}
-              className="flex-row items-center justify-center py-3.5 rounded-2xl bg-[#A67C00]"
-            >
-              <MaterialCommunityIcons name="download" size={19} color="#fff" />
-              <Text className="text-white font-bold text-[15px] ml-2">
-                {downloading ? "Guardando…" : "Guardar en galería"}
-              </Text>
-            </TouchableOpacity>
+        {(onDownload || onToggleSelect) && (
+          <View className="px-4 pb-10 pt-3 flex-row" style={{ gap: 10 }}>
+            {onToggleSelect && (
+              <TouchableOpacity
+                onPress={onToggleSelect}
+                style={{ flex: 1 }}
+                className={`flex-row items-center justify-center py-3.5 rounded-2xl ${
+                  selected ? "bg-[#3A3D44]" : "bg-[#A67C00]"
+                }`}
+              >
+                <MaterialCommunityIcons
+                  name={selected ? "check-circle" : "plus-circle-outline"}
+                  size={19}
+                  color="#fff"
+                />
+                <Text className="text-white font-bold text-[15px] ml-2">
+                  {selected ? "Seleccionada" : "Seleccionar"}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {onDownload && (
+              <TouchableOpacity
+                onPress={onDownload}
+                disabled={downloading}
+                style={{ opacity: downloading ? 0.5 : 1, width: onToggleSelect ? 58 : undefined, flex: onToggleSelect ? undefined : 1 }}
+                className="flex-row items-center justify-center py-3.5 rounded-2xl border border-[#4A4F58]"
+              >
+                <MaterialCommunityIcons name="download" size={20} color="#fff" />
+                {!onToggleSelect && (
+                  <Text className="text-white font-bold text-[15px] ml-2">
+                    {downloading ? "Guardando…" : "Guardar en galería"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </View>
