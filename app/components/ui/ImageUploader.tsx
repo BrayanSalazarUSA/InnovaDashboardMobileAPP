@@ -1,4 +1,9 @@
 import { ReportImage } from "@/app/(drawer)/new";
+import {
+  PcCapture,
+  captureFileUrl,
+  captureTime,
+} from "@/services/evidenceCaptures";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import React from "react";
@@ -10,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import PcEvidencePicker from "./PcEvidencePicker";
 
 type Props = {
   images: ReportImage[];
@@ -17,6 +23,10 @@ type Props = {
   label?: string;
   onRemoveRemoteImage?: (image: ReportImage) => Promise<void>;
   maxImages?: number;
+  /** Capturas hechas desde los PCs de monitoreo. Opcional: si no se pasan,
+   *  el componente se comporta igual que antes. */
+  pcCaptures?: PcCapture[];
+  setPcCaptures?: React.Dispatch<React.SetStateAction<PcCapture[]>>;
 };
 
 const screenWidth = Dimensions.get("window").width;
@@ -27,9 +37,18 @@ export default function ImageUploader({
   label,
   onRemoveRemoteImage,
   maxImages = 10,
+  pcCaptures,
+  setPcCaptures,
 }: Props) {
+  const [pcPickerVisible, setPcPickerVisible] = React.useState(false);
+
+  const pcEnabled = Boolean(pcCaptures && setPcCaptures);
+  const selectedPcCaptures = pcCaptures ?? [];
+  const totalEvidences = images.length + selectedPcCaptures.length;
+  const limitReached = totalEvidences >= maxImages;
+
   /* =========================
-     📸 PICK IMAGE
+     📸 GALERÍA DEL CELULAR
   ========================== */
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -39,11 +58,10 @@ export default function ImageUploader({
       return;
     }
 
-    // ✅ AQUÍ FALTABA ESTO
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], // ✅ CORRECTO
+      mediaTypes: ["images"],
       allowsMultipleSelection: true,
-      selectionLimit: maxImages - images.length,
+      selectionLimit: maxImages - totalEvidences,
       quality: 0.8,
     });
 
@@ -59,13 +77,13 @@ export default function ImageUploader({
       setImages((prev) => [...prev, ...newImages]);
     }
   };
+
   /* =========================
-     ❌ REMOVE IMAGE
+     ❌ QUITAR
   ========================== */
   const removeImage = async (index: number) => {
     const img = images[index];
 
-    // Backend si es remota
     if (img.isRemote && onRemoveRemoteImage) {
       try {
         await onRemoveRemoteImage(img);
@@ -79,9 +97,15 @@ export default function ImageUploader({
     setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const removePcCapture = (captureId: number) => {
+    setPcCaptures?.((prev) => prev.filter((c) => c.id !== captureId));
+  };
+
   /* =========================
      UI
   ========================== */
+  const tileSize = (screenWidth - 60) / 2;
+
   return (
     <View className="mb-6">
       {label && (
@@ -90,52 +114,123 @@ export default function ImageUploader({
         </Text>
       )}
 
-      {/* BOTÓN AGREGAR */}
-      <TouchableOpacity
-        onPress={pickImage}
-        disabled={images.length >= maxImages}
-        className="border-2 border-dashed border-[#C9A13B] rounded-2xl bg-[#fffbe6] p-6 items-center"
-      >
-        <MaterialCommunityIcons
-          name="camera-plus-outline"
-          size={32}
-          color="#A67C00"
-        />
-        <Text className="text-[#A67C00] font-semibold mt-2">
-          {images.length >= maxImages
-            ? "Límite alcanzado"
-            : "Seleccionar imágenes"}
+      {/* ORIGEN DE LA EVIDENCIA */}
+      {pcEnabled ? (
+        <View className="flex-row" style={{ gap: 10 }}>
+          <TouchableOpacity
+            onPress={pickImage}
+            disabled={limitReached}
+            style={{ flex: 1, opacity: limitReached ? 0.5 : 1 }}
+            className="border-2 border-dashed border-[#C9A13B] rounded-2xl bg-[#fffbe6] px-3 py-5 items-center"
+          >
+            <MaterialCommunityIcons
+              name="camera-plus-outline"
+              size={28}
+              color="#A67C00"
+            />
+            <Text className="text-[#A67C00] font-semibold mt-2 text-center text-[13px]">
+              Galería del celular
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setPcPickerVisible(true)}
+            disabled={limitReached}
+            style={{ flex: 1, opacity: limitReached ? 0.5 : 1 }}
+            className="border-2 border-dashed border-[#7FA0C9] rounded-2xl bg-[#F0F5FB] px-3 py-5 items-center"
+          >
+            <MaterialCommunityIcons name="monitor" size={28} color="#3C6A9E" />
+            <Text className="text-[#3C6A9E] font-semibold mt-2 text-center text-[13px]">
+              Evidencias del PC
+            </Text>
+            <Text className="text-[#7C93AC] text-[10px] mt-0.5">
+              alta calidad
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          onPress={pickImage}
+          disabled={limitReached}
+          className="border-2 border-dashed border-[#C9A13B] rounded-2xl bg-[#fffbe6] p-6 items-center"
+        >
+          <MaterialCommunityIcons
+            name="camera-plus-outline"
+            size={32}
+            color="#A67C00"
+          />
+          <Text className="text-[#A67C00] font-semibold mt-2">
+            {limitReached ? "Límite alcanzado" : "Seleccionar imágenes"}
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {limitReached && (
+        <Text className="text-[#9A8A63] text-xs mt-2 text-center">
+          Límite de {maxImages} evidencias alcanzado.
         </Text>
-      </TouchableOpacity>
+      )}
 
-      {/* GALERÍA */}
-      {images.length > 0 && (
-        <View className="flex flex-wrap flex-row justify-between mt-5">
-          {images.map((img, i) => {
-            const displayUri = img.isRemote
-              ? img.uri + "?v=" + Date.now() // cache-bypass
-              : img.uri;
+      {/* EVIDENCIAS DEL PC SELECCIONADAS */}
+      {selectedPcCaptures.length > 0 && (
+        <View className="mt-5">
+          <View className="flex-row items-center mb-2">
+            <MaterialCommunityIcons name="monitor" size={14} color="#3C6A9E" />
+            <Text className="text-[#3C6A9E] font-semibold text-xs ml-1.5">
+              Desde el PC de monitoreo ({selectedPcCaptures.length})
+            </Text>
+          </View>
 
-            return (
+          <View className="flex flex-wrap flex-row justify-between">
+            {selectedPcCaptures.map((capture) => (
               <View
-                key={`${displayUri}-${i}`}
+                key={`pc-${capture.id}`}
                 style={{
-                  width: (screenWidth - 60) / 2,
+                  width: tileSize,
                   aspectRatio: 1,
                   borderRadius: 16,
                   marginBottom: 12,
                   overflow: "hidden",
+                  borderWidth: 2,
+                  borderColor: "#7FA0C9",
+                  backgroundColor: "#EAF0F7",
                 }}
               >
-                <Image
-                  source={{ uri: displayUri }}
-                  style={{ width: "100%", height: "100%" }}
-                  resizeMode="cover"
-                />
+                {capture.captureType === "VIDEO" ? (
+                  <View className="flex-1 items-center justify-center">
+                    <MaterialCommunityIcons
+                      name="play-circle-outline"
+                      size={34}
+                      color="#3C6A9E"
+                    />
+                  </View>
+                ) : (
+                  <Image
+                    source={{ uri: captureFileUrl(capture.id) }}
+                    style={{ width: "100%", height: "100%" }}
+                    resizeMode="cover"
+                  />
+                )}
 
-                {/* BOTÓN ELIMINAR */}
+                <View
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    backgroundColor: "rgba(0,0,0,0.6)",
+                    paddingVertical: 3,
+                    paddingHorizontal: 6,
+                  }}
+                >
+                  <Text style={{ color: "#fff", fontSize: 10 }} numberOfLines={1}>
+                    {capture.stationName || capture.stationCode} ·{" "}
+                    {captureTime(capture.capturedAt)}
+                  </Text>
+                </View>
+
                 <TouchableOpacity
-                  onPress={() => removeImage(i)}
+                  onPress={() => removePcCapture(capture.id)}
                   style={{
                     position: "absolute",
                     top: 8,
@@ -148,9 +243,82 @@ export default function ImageUploader({
                   <MaterialCommunityIcons name="close" size={18} color="#fff" />
                 </TouchableOpacity>
               </View>
-            );
-          })}
+            ))}
+          </View>
         </View>
+      )}
+
+      {/* IMÁGENES DEL CELULAR */}
+      {images.length > 0 && (
+        <View className="mt-3">
+          {selectedPcCaptures.length > 0 && (
+            <View className="flex-row items-center mb-2">
+              <MaterialCommunityIcons
+                name="cellphone"
+                size={14}
+                color="#A67C00"
+              />
+              <Text className="text-[#A67C00] font-semibold text-xs ml-1.5">
+                Desde el celular ({images.length})
+              </Text>
+            </View>
+          )}
+
+          <View className="flex flex-wrap flex-row justify-between">
+            {images.map((img, i) => {
+              const displayUri = img.isRemote
+                ? img.uri + "?v=" + Date.now()
+                : img.uri;
+
+              return (
+                <View
+                  key={`${displayUri}-${i}`}
+                  style={{
+                    width: tileSize,
+                    aspectRatio: 1,
+                    borderRadius: 16,
+                    marginBottom: 12,
+                    overflow: "hidden",
+                  }}
+                >
+                  <Image
+                    source={{ uri: displayUri }}
+                    style={{ width: "100%", height: "100%" }}
+                    resizeMode="cover"
+                  />
+
+                  <TouchableOpacity
+                    onPress={() => removeImage(i)}
+                    style={{
+                      position: "absolute",
+                      top: 8,
+                      right: 8,
+                      backgroundColor: "rgba(0,0,0,0.6)",
+                      borderRadius: 20,
+                      padding: 4,
+                    }}
+                  >
+                    <MaterialCommunityIcons
+                      name="close"
+                      size={18}
+                      color="#fff"
+                    />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {pcEnabled && (
+        <PcEvidencePicker
+          visible={pcPickerVisible}
+          onClose={() => setPcPickerVisible(false)}
+          initialSelection={selectedPcCaptures}
+          onConfirm={(captures) => setPcCaptures?.(captures)}
+          maxSelectable={Math.max(1, maxImages - images.length)}
+        />
       )}
     </View>
   );

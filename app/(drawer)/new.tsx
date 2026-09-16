@@ -1,4 +1,8 @@
 import { DraftService } from "@/services/DraftService";
+import {
+  PcCapture,
+  linkCapturesToReport,
+} from "@/services/evidenceCaptures";
 import { LocalDraftReport } from "@/types/LocalDraftReport";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
@@ -125,9 +129,13 @@ export default function NewReport() {
   const [formFeedback, setFormFeedback] = useState<FormFeedback | null>(null);
 
   const [images, setImages] = useState<ReportImage[]>([]);
+  // Capturas hechas desde los PCs de monitoreo. No son archivos: ya estan en
+  // el servidor, asi que solo viajan sus IDs al enviar el reporte.
+  const [pcCaptures, setPcCaptures] = useState<PcCapture[]>([]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const validEvidenceCount = images.filter((image) => Boolean(image.uri)).length;
+  const validEvidenceCount =
+    images.filter((image) => Boolean(image.uri)).length + pcCaptures.length;
 
   const hasMeaningfulChanges = useCallback(() => {
     return (
@@ -137,6 +145,7 @@ export default function NewReport() {
       endTime !== "" ||
       description.trim().length > 0 ||
       images.length > 0 ||
+      pcCaptures.length > 0 ||
       incidentLocations.length > 0 ||
       followings.length > 0 ||
       isHighPriority === true ||
@@ -150,6 +159,7 @@ export default function NewReport() {
     endTime,
     description,
     images,
+    pcCaptures,
     incidentLocations,
     followings,
     isHighPriority,
@@ -198,6 +208,7 @@ export default function NewReport() {
     setEndTime("");
     setDescription("");
     setImages([]);
+    setPcCaptures([]);
     setMonitorId("");
     setIncidentLocations([]);
     setFollowings([]);
@@ -248,6 +259,7 @@ export default function NewReport() {
         endTime,
         description,
         images,
+        pcCaptures,
         incidentLocations,
         followings,
         isHighPriority,
@@ -269,6 +281,7 @@ export default function NewReport() {
     endTime,
     description,
     images,
+    pcCaptures,
     incidentLocations,
     followings,
     isHighPriority,
@@ -447,6 +460,7 @@ export default function NewReport() {
     setEndTime(draft.endTime || "");
     setDescription(draft.description || "");
     setImages(draft.images || []);
+    setPcCaptures(draft.pcCaptures || []);
     setIncidentLocations(draft.incidentLocations || []);
     setFollowings(draft.followings || []);
     setIsHighPriority(draft.isHighPriority || false);
@@ -554,6 +568,11 @@ export default function NewReport() {
               type: img.type || "image/jpeg",
               name: img.name || `evidence_${i}.jpg`,
             })),
+
+            // 🖥️ Evidencias capturadas desde el PC de monitoreo. Van en la
+            // misma peticion que el reporte, solo los IDs: el archivo ya esta
+            // en el servidor y conserva su calidad original.
+            linkedCaptureIds: pcCaptures.map((capture) => capture.id),
           };
 
           const result = await ApiService.createReport(payload);
@@ -612,6 +631,23 @@ export default function NewReport() {
               );
             }
           }
+
+          // 3️⃣ Vincular las evidencias del PC (no se suben bytes, solo IDs)
+          if (pcCaptures.length > 0) {
+            try {
+              await linkCapturesToReport(
+                id,
+                pcCaptures.map((capture) => capture.id),
+                normalizeId(monitorId),
+              );
+            } catch (e: any) {
+              Alert.alert(
+                "Reporte actualizado",
+                "Las evidencias del PC no se pudieron vincular. El resto del reporte quedo guardado. " +
+                  (e?.message || ""),
+              );
+            }
+          }
         }
 
         // 🧹 Limpiar draft
@@ -643,6 +679,7 @@ export default function NewReport() {
       incidentLocations,
       incidents,
       isEditMode,
+      pcCaptures,
       isHighPriority,
       monitorId,
       monitors,
@@ -983,6 +1020,8 @@ export default function NewReport() {
               label="Evidencias"
               images={images}
               setImages={setImages}
+              pcCaptures={pcCaptures}
+              setPcCaptures={setPcCaptures}
               maxImages={10}
               onRemoveRemoteImage={async (image) => {
                 await ApiService.deletePendingEvidence(

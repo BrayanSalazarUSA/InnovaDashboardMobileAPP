@@ -257,7 +257,16 @@ export const ApiService = {
     try {
       const evidenceFiles = normalizeEvidenceFiles(data.evidences || []);
 
-      if (evidenceFiles.length < MIN_PENDING_REPORT_EVIDENCES) {
+      // Evidencias capturadas desde el PC de monitoreo: ya estan en el
+      // servidor, asi que cuentan para el minimo pero no viajan como archivo.
+      const linkedCaptureIds = Array.isArray(data.linkedCaptureIds)
+        ? data.linkedCaptureIds.filter((id) => id !== null && id !== undefined)
+        : [];
+
+      if (
+        evidenceFiles.length + linkedCaptureIds.length <
+        MIN_PENDING_REPORT_EVIDENCES
+      ) {
         throw new Error(
           `Debes adjuntar al menos ${MIN_PENDING_REPORT_EVIDENCES} evidencias antes de enviar el reporte.`,
         );
@@ -268,6 +277,9 @@ export const ApiService = {
         "pendingReport",
         JSON.stringify(buildPendingReportPayload(data)),
       );
+      if (linkedCaptureIds.length > 0) {
+        formData.append("linkedCaptureIds", JSON.stringify(linkedCaptureIds));
+      }
       await appendEvidencesToFormData(formData, evidenceFiles);
 
       const response = await fetch(`${API_URL}/pending-reports`, {

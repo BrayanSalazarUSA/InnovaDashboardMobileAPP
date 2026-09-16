@@ -1,0 +1,142 @@
+import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
+
+const API_URL = resolveApiBaseUrl();
+const REQUEST_TIMEOUT_MS = 15000;
+
+export type PcCapture = {
+  id: number;
+  clientCaptureId?: string;
+  stationCode: string;
+  stationName?: string;
+  captureType: "IMAGE" | "VIDEO";
+  /** Formato del backend: "yyyy-MM-dd HH:mm:ss" en hora de Bogota. */
+  capturedAt: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  durationSeconds?: number;
+  status: "AVAILABLE" | "LINKED" | "ARCHIVED";
+  pendingReportId?: number | null;
+};
+
+/**
+ * El archivo se sirve por el backend, no por la URL publica del bucket. Asi el
+ * dia que se cierre el bucket la app no se entera.
+ */
+export function captureFileUrl(captureId: number): string {
+  return `${API_URL}/evidence-captures/${captureId}/file`;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      signal: controller.signal,
+    });
+
+    const text = await response.text();
+    const payload = text ? JSON.parse(text) : null;
+
+    if (!response.ok) {
+      const message =
+        payload?.error || payload?.message || `Error HTTP ${response.status}`;
+      throw new Error(message);
+    }
+
+    return payload as T;
+  } catch (error: any) {
+    if (error?.name === "AbortError") {
+      throw new Error("El servidor tardó demasiado en responder.");
+    }
+    if (/network request failed|failed to fetch/i.test(String(error?.message))) {
+      throw new Error(
+        "No se pudo conectar con el servidor. Revisa la conexión e intenta de nuevo.",
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Los PCs de monitoreo que han subido evidencia alguna vez. */
+export async function listCaptureStations(): Promise<string[]> {
+  const stations = await request<string[]>("/evidence-captures/stations");
+  return Array.isArray(stations) ? stations : [];
+}
+
+export async function listRecentCaptures(options?: {
+  station?: string | null;
+  minutes?: number;
+}): Promise<PcCapture[]> {
+  const params = new URLSearchParams();
+  params.set("minutes", String(options?.minutes ?? 60));
+  if (options?.station) {
+    params.set("station", options.station);
+  }
+
+  const captures = await request<PcCapture[]>(
+    `/evidence-captures/recent?${params.toString()}`,
+  );
+  return Array.isArray(captures) ? captures : [];
+}
+
+/**
+ * Vincula capturas ya subidas a un reporte. Solo viajan los IDs: el archivo
+ * nunca se vuelve a subir desde el celular, asi que conserva la calidad
+ * original y el envio es instantaneo.
+ */
+export async function linkCapturesToReport(
+  reportId: number | string,
+  captureIds: number[],
+  userId?: number | string | null,
+): Promise<{ linkedCount: number }> {
+  if (!captureIds.length) {
+    return { linkedCount: 0 };
+  }
+
+  return request<{ linkedCount: number }>(
+    `/pending-reports/${reportId}/link-captures`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Userid: String(userId ?? 0),
+      },
+      body: JSON.stringify({ captureIds }),
+    },
+  );
+}
+
+/** "2026-09-16 14:32:05" -> "14:32" */
+export function captureTime(capturedAt?: string): string {
+  if (!capturedAt) return "--:--";
+  const match = String(capturedAt).match(/(\d{2}):(\d{2})/);
+  return match ? `${match[1]}:${match[2]}` : String(capturedAt);
+}
+
+/** "2026-09-16 14:32:05" -> "2026-09-16" */
+export function captureDay(capturedAt?: string): string {
+  if (!capturedAt) return "sin fecha";
+  const match = String(capturedAt).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : String(capturedAt).slice(0, 10);
+}
+
+export function captureDayLabel(day: string): string {
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const local = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+      d.getDate(),
+    ).padStart(2, "0")}`;
+
+  if (day === local(today) || day === iso(today)) return "Hoy";
+  if (day === local(yesterday) || day === iso(yesterday)) return "Ayer";
+  return day;
+}

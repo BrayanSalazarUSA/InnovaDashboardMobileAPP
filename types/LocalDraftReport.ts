@@ -1,4 +1,5 @@
 import { ReportImage } from "@/app/(drawer)/new";
+import { PcCapture } from "@/services/evidenceCaptures";
 
 export type LocalDraftReport = {
   localId: string;
@@ -20,6 +21,8 @@ export type LocalDraftReport = {
   description: string;
 
   images: ReportImage[];
+  /** Capturas elegidas desde los PCs de monitoreo (solo referencias). */
+  pcCaptures?: PcCapture[];
   followings: any[];
   incidentLocations: any[];
 
