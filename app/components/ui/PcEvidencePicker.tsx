@@ -1,8 +1,12 @@
 import {
+  saveCapturesToGallery,
+  shareCapture,
+} from "@/services/captureDownloads";
+import {
   PcCapture,
   captureDay,
   captureDayLabel,
-  captureFileUrl,
+  captureThumbnailUrl,
   captureTime,
   listCaptureStations,
   listRecentCaptures,
@@ -11,6 +15,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Image,
   Modal,
@@ -77,6 +82,7 @@ export default function PcEvidencePicker({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PcCapture[]>(initialSelection);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) setSelected(initialSelection);
@@ -114,6 +120,46 @@ export default function PcEvidencePicker({
       if (prev.length >= maxSelectable) return prev;
       return [...prev, capture];
     });
+  };
+
+  /**
+   * Para los escaneos horarios: se guardan en la galería y desde ahí el agente
+   * las adjunta todas de una vez en el chat de la propiedad.
+   */
+  const handleSaveToGallery = async () => {
+    setBusy("gallery");
+    try {
+      const { saved, failed } = await saveCapturesToGallery(selected);
+      Alert.alert(
+        failed === 0 ? "Listo" : "Guardado parcial",
+        `${saved} evidencia${saved === 1 ? "" : "s"} en la galería` +
+          (failed > 0 ? `, ${failed} no se pudieron guardar.` : ".") +
+          "\n\nPara que el cliente reciba la calidad original, envíala en WhatsApp como documento, no como foto.",
+      );
+    } catch (e: any) {
+      Alert.alert("No se pudo guardar", e?.message || "Intenta de nuevo.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleShare = async () => {
+    if (selected.length > 1) {
+      Alert.alert(
+        "Solo una a la vez",
+        "El menú de compartir de Android admite un archivo por vez. Para varias, usa Guardar en galería y selecciónalas todas dentro de WhatsApp.",
+      );
+      return;
+    }
+
+    setBusy("share");
+    try {
+      await shareCapture(selected[0]);
+    } catch (e: any) {
+      Alert.alert("No se pudo compartir", e?.message || "Intenta de nuevo.");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const chip = (label: string, active: boolean, onPress: () => void, key: string) => (
@@ -251,16 +297,30 @@ export default function PcEvidencePicker({
                               }}
                             >
                               {capture.captureType === "VIDEO" ? (
-                                <View className="flex-1 items-center justify-center">
-                                  <MaterialCommunityIcons
-                                    name="play-circle-outline"
-                                    size={30}
-                                    color="#A67C00"
+                                <View className="flex-1">
+                                  <Image
+                                    source={{ uri: captureThumbnailUrl(capture.id) }}
+                                    style={{ width: "100%", height: "100%" }}
+                                    resizeMode="cover"
                                   />
+                                  <View
+                                    style={{
+                                      position: "absolute",
+                                      top: 0, left: 0, right: 0, bottom: 0,
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                    }}
+                                  >
+                                    <MaterialCommunityIcons
+                                      name="play-circle"
+                                      size={32}
+                                      color="rgba(255,255,255,0.92)"
+                                    />
+                                  </View>
                                 </View>
                               ) : (
                                 <Image
-                                  source={{ uri: captureFileUrl(capture.id) }}
+                                  source={{ uri: captureThumbnailUrl(capture.id) }}
                                   style={{ width: "100%", height: "100%" }}
                                   resizeMode="cover"
                                 />
@@ -324,6 +384,34 @@ export default function PcEvidencePicker({
 
         {/* PIE */}
         <View className="px-4 py-3 pb-8 bg-white border-t border-[#EDE4CC]">
+          {selected.length > 0 && (
+            <View className="flex-row mb-2.5" style={{ gap: 8 }}>
+              <TouchableOpacity
+                onPress={handleSaveToGallery}
+                disabled={busy !== null}
+                style={{ flex: 1, opacity: busy ? 0.5 : 1 }}
+                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
+              >
+                <MaterialCommunityIcons name="download" size={17} color="#8A7433" />
+                <Text className="text-[#8A7433] font-semibold text-[13px] ml-1.5">
+                  {busy === "gallery" ? "Guardando…" : "Guardar en galería"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleShare}
+                disabled={busy !== null}
+                style={{ flex: 1, opacity: busy ? 0.5 : 1 }}
+                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
+              >
+                <MaterialCommunityIcons name="share-variant" size={17} color="#8A7433" />
+                <Text className="text-[#8A7433] font-semibold text-[13px] ml-1.5">
+                  {busy === "share" ? "Preparando…" : "Compartir"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <TouchableOpacity
             onPress={() => {
               onConfirm(selected);

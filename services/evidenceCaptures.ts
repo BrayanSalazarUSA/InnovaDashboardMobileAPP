@@ -20,11 +20,29 @@ export type PcCapture = {
 };
 
 /**
- * El archivo se sirve por el backend, no por la URL publica del bucket. Asi el
- * dia que se cierre el bucket la app no se entera.
+ * El archivo completo. Solo para ver una evidencia en grande, descargarla o
+ * compartirla.
  */
 export function captureFileUrl(captureId: number): string {
   return `${API_URL}/evidence-captures/${captureId}/file`;
+}
+
+/**
+ * La miniatura. Es lo que debe usar cualquier cuadricula: una captura de
+ * pantalla pesa varios MB, y pintar veinte recuadros con el archivo completo
+ * son decenas de MB de datos en el celular del agente.
+ */
+export function captureThumbnailUrl(captureId: number): string {
+  return `${API_URL}/evidence-captures/${captureId}/thumbnail`;
+}
+
+export function captureFileName(capture: PcCapture): string {
+  const stamp = String(capture.capturedAt ?? "")
+    .replace(/[^0-9]/g, "")
+    .slice(0, 14);
+  const station = (capture.stationCode || "PC").replace(/[^A-Za-z0-9_-]/g, "");
+  const extension = capture.captureType === "VIDEO" ? "mp4" : "png";
+  return `innova_${station}_${stamp || capture.id}.${extension}`;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

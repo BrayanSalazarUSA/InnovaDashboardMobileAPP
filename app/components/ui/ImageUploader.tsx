@@ -1,7 +1,7 @@
 import { ReportImage } from "@/app/(drawer)/new";
 import {
   PcCapture,
-  captureFileUrl,
+  captureThumbnailUrl,
   captureTime,
 } from "@/services/evidenceCaptures";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -206,7 +206,7 @@ export default function ImageUploader({
                   </View>
                 ) : (
                   <Image
-                    source={{ uri: captureFileUrl(capture.id) }}
+                    source={{ uri: captureThumbnailUrl(capture.id) }}
                     style={{ width: "100%", height: "100%" }}
                     resizeMode="cover"
                   />
