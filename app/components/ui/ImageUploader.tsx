@@ -1,6 +1,7 @@
 import { ReportImage } from "@/app/(drawer)/new";
 import {
   PcCapture,
+  captureFileUrl,
   captureThumbnailUrl,
   captureTime,
 } from "@/services/evidenceCaptures";
@@ -15,6 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import MediaViewer from "./MediaViewer";
 import PcEvidencePicker from "./PcEvidencePicker";
 
 type Props = {
@@ -41,6 +43,7 @@ export default function ImageUploader({
   setPcCaptures,
 }: Props) {
   const [pcPickerVisible, setPcPickerVisible] = React.useState(false);
+  const [viewing, setViewing] = React.useState<PcCapture | null>(null);
 
   const pcEnabled = Boolean(pcCaptures && setPcCaptures);
   const selectedPcCaptures = pcCaptures ?? [];
@@ -196,21 +199,37 @@ export default function ImageUploader({
                   backgroundColor: "#EAF0F7",
                 }}
               >
-                {capture.captureType === "VIDEO" ? (
-                  <View className="flex-1 items-center justify-center">
-                    <MaterialCommunityIcons
-                      name="play-circle-outline"
-                      size={34}
-                      color="#3C6A9E"
-                    />
-                  </View>
-                ) : (
+                {/* Toda la miniatura abre el visor, igual que en el selector:
+                    un boton de play que no reproduce confunde. */}
+                <TouchableOpacity
+                  onPress={() => setViewing(capture)}
+                  activeOpacity={0.85}
+                  style={{ width: "100%", height: "100%" }}
+                >
                   <Image
                     source={{ uri: captureThumbnailUrl(capture.id) }}
                     style={{ width: "100%", height: "100%" }}
                     resizeMode="cover"
                   />
-                )}
+
+                  {capture.captureType === "VIDEO" && (
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: 0, left: 0, right: 0, bottom: 0,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      pointerEvents="none"
+                    >
+                      <MaterialCommunityIcons
+                        name="play-circle"
+                        size={38}
+                        color="rgba(255,255,255,0.92)"
+                      />
+                    </View>
+                  )}
+                </TouchableOpacity>
 
                 <View
                   style={{
@@ -226,6 +245,9 @@ export default function ImageUploader({
                   <Text style={{ color: "#fff", fontSize: 10 }} numberOfLines={1}>
                     {capture.stationName || capture.stationCode} ·{" "}
                     {captureTime(capture.capturedAt)}
+                    {capture.captureType === "VIDEO"
+                      ? ` · ${capture.durationSeconds ?? 0}s`
+                      : ""}
                   </Text>
                 </View>
 
@@ -310,6 +332,15 @@ export default function ImageUploader({
           </View>
         </View>
       )}
+
+      <MediaViewer
+        visible={viewing !== null}
+        uri={viewing ? captureFileUrl(viewing.id) : null}
+        isVideo={viewing?.captureType === "VIDEO"}
+        title={viewing ? viewing.stationName || viewing.stationCode : undefined}
+        subtitle={viewing ? captureTime(viewing.capturedAt) : undefined}
+        onClose={() => setViewing(null)}
+      />
 
       {pcEnabled && (
         <PcEvidencePicker
