@@ -44,3 +44,9 @@ app-example
 
 # Credenciales de Firebase: viven en config/ pero no se versionan
 config/google-services.json
+
+# Keystore de firma: sin el, el APK no se puede instalar encima del que ya
+# tienen los agentes. Ver credentials/LEEME.md
+/credentials/*
+!/credentials/LEEME.md
+!/credentials/keystore.properties.ejemplo

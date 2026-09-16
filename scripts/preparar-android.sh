@@ -63,8 +63,28 @@ if [ ! -f android/app/google-services.json ]; then
   exit 1
 fi
 
+# El APK tiene que quedar firmado con el keystore de Innova. Si se firma con la
+# llave de depuracion que trae Expo, no se puede instalar encima del que ya
+# tienen los agentes: "conflicto con un paquete" y tocaria desinstalar.
+if [ ! -f credentials/keystore.properties ]; then
+  cat <<'MSG'
+
+  [!] Falta credentials/keystore.properties
+
+      Sin ese archivo el APK se firma con la llave de depuracion de Android y
+      NO se va a poder instalar encima de la version que ya tienen los agentes.
+
+      Como conseguirlo: credentials/LEEME.md
+
+MSG
+  exit 1
+fi
+
+echo "  keystore de firma encontrado"
+
 VERSION=$(python3 -c "import json;print(json.load(open('app.json'))['expo']['version'])")
 echo
 echo "  Listo. Version $VERSION. Ahora:"
 echo "      cd android && ./gradlew assembleRelease"
+echo "      python3 scripts/verificar-firma.py"
 echo

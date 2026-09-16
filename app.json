@@ -37,7 +37,7 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#C9A13B",
           "sounds": [
-            "./assets/protocol-rington.wav"
+            "./assets/protocol_rington.wav"
           ]
         }
       ],
@@ -68,7 +68,8 @@
           "savePhotosPermission": "Innova guarda las evidencias del monitoreo en tu galería.",
           "isAccessMediaLocationEnabled": false
         }
-      ]
+      ],
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true,
