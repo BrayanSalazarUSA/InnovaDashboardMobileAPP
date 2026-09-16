@@ -5,9 +5,10 @@
 #   ./scripts/preparar-android.sh
 #   cd android && ./gradlew assembleRelease
 #
-# android/ esta en el .gitignore y prebuild --clean la borra entera, asi que el
-# google-services.json vive en config/ y se copia despues. De lo contrario se
-# pierde en cada regeneracion, que es justo lo que paso antes.
+# El google-services.json vive en config/ y NO dentro de android/, porque
+# prebuild --clean borra esa carpeta entera y despues intenta leer de ahi el
+# archivo que acaba de eliminar. Apuntando googleServicesFile a config/,
+# prebuild lo copia solo.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -29,13 +30,11 @@ MSG
   exit 1
 fi
 
-# Validacion que habria evitado el problema del paquete duplicado.
 ESPERADO=$(python3 -c "import json;print(json.load(open('app.json'))['expo']['android']['package'])")
 ENCONTRADO=$(python3 -c "
 import json
 d = json.load(open('$CONFIG'))
-nombres = [c['client_info']['android_client_info']['package_name'] for c in d['client']]
-print('\n'.join(nombres))
+print('\n'.join(c['client_info']['android_client_info']['package_name'] for c in d['client']))
 ")
 
 if ! echo "$ENCONTRADO" | grep -qx "$ESPERADO"; then
@@ -46,24 +45,26 @@ if ! echo "$ENCONTRADO" | grep -qx "$ESPERADO"; then
       app.json espera : $ESPERADO
       el archivo trae : $ENCONTRADO
 
-      Gradle va a fallar con "No matching client found for package name".
-      Registra la app en Firebase con el paquete correcto y vuelve a
-      descargar el archivo.
-
 MSG
   exit 1
 fi
 
 echo "  google-services.json verificado ($ESPERADO)"
+
+# Un prebuild a medias deja android/ sin los recursos del icono y Gradle falla
+# con "resource color/iconBackground not found". Se borra a mano por si acaso.
+rm -rf android
+
 echo "  regenerando android/ ..."
 npx expo prebuild --platform android --clean
 
-cp "$CONFIG" android/app/google-services.json
-echo "  google-services.json copiado a android/app/"
+if [ ! -f android/app/google-services.json ]; then
+  echo "  [!] prebuild no dejo el google-services.json en android/app/"
+  exit 1
+fi
 
 VERSION=$(python3 -c "import json;print(json.load(open('app.json'))['expo']['version'])")
 echo
 echo "  Listo. Version $VERSION. Ahora:"
 echo "      cd android && ./gradlew assembleRelease"
-echo "      APK en android/app/build/outputs/apk/release/app-release.apk"
 echo

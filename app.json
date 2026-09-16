@@ -21,7 +21,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.vinixius99.pendingreportsmobile",
-      "googleServicesFile": "./android/app/google-services.json",
+      "googleServicesFile": "./config/google-services.json",
       "googleMapsApiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc",
       "versionCode": 30100
     },
