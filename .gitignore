@@ -41,3 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Credenciales de Firebase: viven en config/ pero no se versionan
+config/google-services.json
