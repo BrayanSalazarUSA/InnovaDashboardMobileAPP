@@ -2,9 +2,11 @@ import {
   saveCapturesToGallery,
   shareCapture,
 } from "@/services/captureDownloads";
+import MediaViewer from "./MediaViewer";
 import {
   PcCapture,
   captureDay,
+  captureFileUrl,
   captureDayLabel,
   captureThumbnailUrl,
   captureTime,
@@ -83,6 +85,7 @@ export default function PcEvidencePicker({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PcCapture[]>(initialSelection);
   const [busy, setBusy] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<PcCapture | null>(null);
 
   useEffect(() => {
     if (visible) setSelected(initialSelection);
@@ -217,6 +220,10 @@ export default function PcEvidencePicker({
               chip(w.label, minutes === w.minutes, () => setMinutes(w.minutes), w.label),
             )}
           </ScrollView>
+
+          <Text className="text-[#9A8A63] text-[11px] mt-2">
+            Toca para seleccionar · Mantén presionado para ver en grande
+          </Text>
         </View>
 
         {/* CUERPO */}
@@ -282,6 +289,8 @@ export default function PcEvidencePicker({
                           <TouchableOpacity
                             key={capture.id}
                             onPress={() => toggle(capture)}
+                            onLongPress={() => setViewing(capture)}
+                            delayLongPress={280}
                             activeOpacity={0.8}
                             style={{ width: TILE }}
                           >
@@ -303,7 +312,9 @@ export default function PcEvidencePicker({
                                     style={{ width: "100%", height: "100%" }}
                                     resizeMode="cover"
                                   />
-                                  <View
+                                  <TouchableOpacity
+                                    onPress={() => setViewing(capture)}
+                                    activeOpacity={0.7}
                                     style={{
                                       position: "absolute",
                                       top: 0, left: 0, right: 0, bottom: 0,
@@ -316,7 +327,7 @@ export default function PcEvidencePicker({
                                       size={32}
                                       color="rgba(255,255,255,0.92)"
                                     />
-                                  </View>
+                                  </TouchableOpacity>
                                 </View>
                               ) : (
                                 <Image
@@ -429,6 +440,38 @@ export default function PcEvidencePicker({
           </TouchableOpacity>
         </View>
       </View>
+
+      <MediaViewer
+        visible={viewing !== null}
+        uri={viewing ? captureFileUrl(viewing.id) : null}
+        isVideo={viewing?.captureType === "VIDEO"}
+        title={viewing ? (viewing.stationName || viewing.stationCode) : undefined}
+        subtitle={
+          viewing
+            ? `${captureTime(viewing.capturedAt)}` +
+              (viewing.captureType === "VIDEO"
+                ? `  ·  ${viewing.durationSeconds ?? 0} s`
+                : `  ·  ${viewing.width ?? "?"} × ${viewing.height ?? "?"} px`)
+            : undefined
+        }
+        onClose={() => setViewing(null)}
+        onDownload={async () => {
+          if (!viewing) return;
+          setBusy("gallery");
+          try {
+            await saveCapturesToGallery([viewing]);
+            Alert.alert(
+              "Guardada",
+              "Quedó en la galería del teléfono.\n\nPara que el cliente reciba la calidad original, envíala en WhatsApp como documento, no como foto.",
+            );
+          } catch (e: any) {
+            Alert.alert("No se pudo guardar", e?.message || "Intenta de nuevo.");
+          } finally {
+            setBusy(null);
+          }
+        }}
+        downloading={busy === "gallery"}
+      />
     </Modal>
   );
 }

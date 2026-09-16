@@ -1,15 +1,10 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import {
-  Image,
-  Modal,
-  Pressable,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Image, Text, TouchableOpacity, View } from "react-native";
+import MediaViewer from "./MediaViewer";
 
 export default function EvidencesGallery({ report, BUCKET_URL }: any) {
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ uri: string; isVideo: boolean } | null>(null);
   const [evidences, setEvidences] = useState<any[]>([]);
   const [refreshKey, setRefreshKey] = useState(Date.now()); // 🔑 Fuerza recarga de imágenes
 
@@ -21,6 +16,18 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
     return `${BUCKET_URL}${raw}`;
   };
 
+  /**
+   * El backend guarda type como "image" o "video"; si viniera vacio, la
+   * extension del archivo decide.
+   */
+  const isVideoEvidence = (evidence: any) => {
+    const type = String(evidence?.type || "").toLowerCase();
+    if (type.includes("video")) return true;
+
+    const raw = String(evidence?.url || evidence?.path || evidence?.uri || "").toLowerCase();
+    return /\.(mp4|mov|m4v|webm)(\?|$)/.test(raw);
+  };
+
   useEffect(() => {
     if (report?.evidences?.length) {
       setEvidences(report.evidences);
@@ -29,7 +36,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
       setEvidences([]);
     }
     return () => {
-      setSelectedImage(null);
+      setSelected(null);
       setEvidences([]);
     };
   }, [report?.id, report?.evidences]);
@@ -42,21 +49,35 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
       <View className="flex-row flex-wrap justify-between">
         {evidences.length > 0 ? (
           evidences.map((e, i) => {
-            const imgUri = `${resolveEvidenceUri(e)}?v=${refreshKey}`;
+            const uri = `${resolveEvidenceUri(e)}?v=${refreshKey}`;
+            const isVideo = isVideoEvidence(e);
+
             return (
               <TouchableOpacity
                 key={e.id || i}
                 activeOpacity={0.9}
                 className="mb-3"
                 style={{ width: "48%" }}
-                onPress={() => setSelectedImage(imgUri)}
+                onPress={() => setSelected({ uri, isVideo })}
               >
-                <Image
-                  key={`${imgUri}-${i}`}
-                  source={{ uri: imgUri }}
-                  className="w-full aspect-square rounded-xl border border-[#EDE8D3]"
-                  resizeMode="cover"
-                />
+                {isVideo ? (
+                  // Un <Image> con un mp4 dentro sale como recuadro en blanco.
+                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] bg-[#20242B] items-center justify-center">
+                    <MaterialCommunityIcons
+                      name="play-circle"
+                      size={44}
+                      color="rgba(255,255,255,0.9)"
+                    />
+                    <Text className="text-[#C9CDD4] text-[11px] mt-1.5">Video</Text>
+                  </View>
+                ) : (
+                  <Image
+                    key={`${uri}-${i}`}
+                    source={{ uri }}
+                    className="w-full aspect-square rounded-xl border border-[#EDE8D3]"
+                    resizeMode="cover"
+                  />
+                )}
               </TouchableOpacity>
             );
           })
@@ -67,31 +88,13 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
         )}
       </View>
 
-      {/* Modal para ver imagen en grande */}
-      <Modal
-        visible={!!selectedImage}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelectedImage(null)}
-      >
-        <View className="flex-1 bg-black/95 items-center justify-center">
-          <Pressable
-            className="absolute top-12 right-6 z-10"
-            onPress={() => setSelectedImage(null)}
-          >
-            <Text className="text-white text-lg font-semibold">✕</Text>
-          </Pressable>
-
-          {selectedImage && (
-            <Image
-              key={`modal-${selectedImage}`}
-              source={{ uri: selectedImage }}
-              className="w-[90%] h-[70%] rounded-xl"
-              resizeMode="contain"
-            />
-          )}
-        </View>
-      </Modal>
+      <MediaViewer
+        visible={selected !== null}
+        uri={selected?.uri ?? null}
+        isVideo={selected?.isVideo ?? false}
+        title="Evidencia del reporte"
+        onClose={() => setSelected(null)}
+      />
     </View>
   );
 }
