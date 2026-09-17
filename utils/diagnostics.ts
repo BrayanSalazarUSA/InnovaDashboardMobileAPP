@@ -169,6 +169,19 @@ export function initializeDiagnostics() {
       extra: { isFatal },
     });
 
+    // El manejador por defecto cierra la app cuando el error es fatal. Eso
+    // hacia dos danos a la vez: el agente perdia la app en mitad del turno, y
+    // el diagnostico que acabamos de encolar nunca llegaba a guardarse
+    // (AsyncStorage escribe en segundo plano), asi que la pantalla de
+    // Diagnostico salia vacia justo cuando mas falta hacia.
+    //
+    // Se prefiere una app viva con una pantalla rota: el agente puede volver
+    // al menu, seguir trabajando y mandarnos el error.
+    if (isFatal) {
+      originalConsoleError("[innova] error fatal contenido:", error);
+      return;
+    }
+
     previousHandler?.(error, isFatal);
   });
 }
