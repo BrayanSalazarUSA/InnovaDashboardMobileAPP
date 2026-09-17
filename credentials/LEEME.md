@@ -22,27 +22,16 @@ la llave de depuracion publica de Android (la misma en todas las maquinas del
 mundo). Por eso un `assembleRelease` sin estos archivos genera un APK que no se
 puede instalar encima.
 
-## Que poner aqui
+## Que hay aqui
 
-1. `innova-release.jks` — el keystore.
+1. `innova-release.keystore` — el keystore. Huella verificada contra los APK
+   1.0.6/1.0.7/1.0.8: coincide.
 
-   Si no lo tienes a mano, bajalo de EAS:
+2. `keystore.properties` con sus datos (alias `release-key`).
 
-   ```
-   npx eas-cli credentials -p android
-   ```
-
-   Elegir el perfil > Keystore > *Download existing keystore*. Ahi mismo se ve
-   la huella SHA-256: tiene que ser la de arriba.
-
-2. `keystore.properties` con los datos del keystore:
-
-   ```properties
-   storeFile=innova-release.jks
-   storePassword=...
-   keyAlias=...
-   keyPassword=...
-   ```
+OJO: el keystore de EAS (`3A:A8:0D:F9...`) **no** es este. Las versiones que
+estan instaladas nunca las compilo EAS, se compilaron en el Mac con esta llave.
+Si algun dia se compila con EAS, el APK no se va a poder instalar encima.
 
 ## Comprobar antes de repartir
 
@@ -58,4 +47,10 @@ significa 20 telefonos que no pueden actualizar.
 
 Este keystore no se puede regenerar. Si se pierde, ninguna version futura se
 podra instalar encima de la que ya tienen los agentes: habria que desinstalar
-app por app. Guardar una copia fuera de este computador.
+app por app.
+
+Se recupero de la copia del proyecto que estaba en iCloud despues de que un
+`prebuild --clean` borrara la carpeta `android/` del Mac, que era donde vivia.
+Por eso ahora vive aqui, fuera de `android/`: ningun prebuild la vuelve a tocar.
+
+Aun asi, guardar una copia fuera de este computador.
