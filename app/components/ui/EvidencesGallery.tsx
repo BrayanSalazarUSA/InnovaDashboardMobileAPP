@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import React, { useEffect, useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 import MediaViewer from "./MediaViewer";
@@ -91,10 +92,12 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                   // por eso el poster va aparte y el mp4 solo se abre al tocar.
                   <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] bg-[#20242B] items-center justify-center overflow-hidden">
                     {thumbUri ? (
-                      <Image
+                      <ExpoImage
                         source={{ uri: thumbUri }}
                         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-                        resizeMode="cover"
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                        recyclingKey={thumbUri}
                       />
                     ) : null}
 
@@ -113,11 +116,13 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                     </View>
                   </View>
                 ) : (
-                  <Image
+                  <ExpoImage
                     key={`${uri}-${i}`}
                     source={{ uri }}
                     className="w-full aspect-square rounded-xl border border-[#EDE8D3]"
-                    resizeMode="cover"
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={uri}
                   />
                 )}
               </TouchableOpacity>

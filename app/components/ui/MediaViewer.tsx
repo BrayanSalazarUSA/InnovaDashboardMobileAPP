@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React from "react";
 import {
@@ -92,10 +93,12 @@ export default function MediaViewer({
               nativeControls
             />
           ) : (
-            <Image
+            <ExpoImage
               source={{ uri }}
               style={{ width: "100%", height: "100%" }}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              recyclingKey={uri ?? undefined}
             />
           )}
         </View>

@@ -6,6 +6,7 @@ import {
   captureTime,
 } from "@/services/evidenceCaptures";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import React from "react";
 import {
@@ -206,10 +207,12 @@ export default function ImageUploader({
                   activeOpacity={0.85}
                   style={{ width: "100%", height: "100%" }}
                 >
-                  <Image
+                  <ExpoImage
                     source={{ uri: captureThumbnailUrl(capture.id) }}
                     style={{ width: "100%", height: "100%" }}
-                    resizeMode="cover"
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={String(capture.id)}
                   />
 
                   {capture.captureType === "VIDEO" && (
@@ -304,19 +307,23 @@ export default function ImageUploader({
                   }}
                 >
                   {/*
-                    resizeMethod="resize" hace que Android reduzca la foto
-                    MIENTRAS la decodifica. Sin esto, una foto de 12 MP ocupa
-                    unos 48 MB de memoria aunque se vea del tamano de una
-                    estampilla; con seis o siete la app se pasa del limite y
-                    Android la mata sin ningun error de JavaScript. Ese era el
-                    cierre que aparecia "en cualquier momento" despues de
-                    agregar fotos.
+                    Con el <Image> de React Native, una foto de 12 MP ocupa unos
+                    48 MB en memoria aunque se vea del tamano de una estampilla:
+                    Android la descomprime entera. Con seis o siete fotos la app
+                    se pasa del limite y el sistema la cierra sin ningun error
+                    de JavaScript. Ese era el cierre "en cualquier momento"
+                    despues de agregar fotos.
+
+                    expo-image la decodifica al tamano en que se va a ver y
+                    ademas la cachea, asi que la memoria deja de crecer con cada
+                    foto que se agrega.
                   */}
-                  <Image
+                  <ExpoImage
                     source={{ uri: displayUri }}
                     style={{ width: "100%", height: "100%" }}
-                    resizeMode="cover"
-                    resizeMethod="resize"
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={displayUri}
                   />
 
                   <TouchableOpacity

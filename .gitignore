@@ -50,3 +50,6 @@ config/google-services.json
 /credentials/*
 !/credentials/LEEME.md
 !/credentials/keystore.properties.ejemplo
+
+# Registros de fallos capturados del telefono: sirven una vez y no van a git
+/diagnostico/*.log

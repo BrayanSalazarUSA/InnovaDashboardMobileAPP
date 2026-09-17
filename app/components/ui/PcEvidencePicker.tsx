@@ -13,6 +13,7 @@ import {
   listRecentCaptures,
 } from "@/services/evidenceCaptures";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -245,10 +246,12 @@ export default function PcEvidencePicker({
               backgroundColor: "#EFE9D8",
             }}
           >
-            <Image
+            <ExpoImage
               source={{ uri: captureThumbnailUrl(capture.id) }}
               style={{ width: "100%", height: "100%" }}
-              resizeMode="cover"
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey={String(capture.id)}
             />
 
             {isVideo && (
