@@ -95,6 +95,74 @@ elif actual:
     print('        [!] sin config/google-services.json: se compila sin Firebase')
 PYEOF
 
+# Android no admite guiones en el nombre de un recurso. Las versiones viejas
+# traen "protocol-rington.wav" y el prebuild se niega. Se renombra el archivo y
+# se actualiza quien lo nombre.
+python3 - <<'PYEOF'
+import io, json, os, re, shutil, collections
+
+p = 'app.json'
+d = json.load(io.open(p, encoding='utf-8'), object_pairs_hook=collections.OrderedDict)
+cambios = []
+
+def sanear(nombre):
+    base, ext = os.path.splitext(nombre)
+    limpio = re.sub(r'[^a-z0-9_]', '_', base.lower())
+    return limpio + ext
+
+for entrada in d['expo'].get('plugins', []):
+    if not (isinstance(entrada, list) and entrada[0] == 'expo-notifications'):
+        continue
+
+    opciones = entrada[1] if len(entrada) > 1 else {}
+    sonidos = opciones.get('sounds') or []
+    nuevos = []
+
+    for ruta in sonidos:
+        carpeta, archivo = os.path.split(ruta)
+        limpio = sanear(archivo)
+
+        if limpio == archivo:
+            nuevos.append(ruta)
+            continue
+
+        origen = ruta.lstrip('./')
+        destino = os.path.join(carpeta, limpio).lstrip('./')
+
+        if os.path.exists(origen) and not os.path.exists(destino):
+            shutil.copy2(origen, destino)
+
+        nuevos.append('./' + destino)
+        cambios.append((archivo, limpio))
+
+    opciones['sounds'] = nuevos
+
+if cambios:
+    io.open(p, 'w', encoding='utf-8').write(
+        json.dumps(d, ensure_ascii=False, indent=2) + "\n")
+
+    # Quien nombra el sonido en el codigo tiene que apuntar al nuevo archivo.
+    for raiz, _, archivos in os.walk('.'):
+        if 'node_modules' in raiz or raiz.startswith('./android'):
+            continue
+        for nombre in archivos:
+            if not nombre.endswith(('.ts', '.tsx', '.js', '.jsx')):
+                continue
+            ruta = os.path.join(raiz, nombre)
+            try:
+                texto = io.open(ruta, encoding='utf-8').read()
+            except Exception:
+                continue
+            original = texto
+            for viejo, nuevo in cambios:
+                texto = texto.replace(viejo, nuevo)
+            if texto != original:
+                io.open(ruta, 'w', encoding='utf-8').write(texto)
+
+    for viejo, nuevo in cambios:
+        print(f'        sonido renombrado: {viejo} -> {nuevo}')
+PYEOF
+
 rm -rf android
 npx expo prebuild --platform android --clean >/dev/null
 
