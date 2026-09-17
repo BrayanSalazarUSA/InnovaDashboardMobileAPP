@@ -704,6 +704,7 @@ function SelfieCaptureCard({
           <View className="relative">
             <Image
               source={{ uri: selfieUri }}
+              resizeMethod="resize"
               className="w-full h-44 rounded-[20px]"
             />
             <TouchableOpacity
@@ -1805,6 +1806,7 @@ export default function AttendanceScreen() {
                     {selectedAvatarUri ? (
                       <Image
                         source={{ uri: selectedAvatarUri }}
+              resizeMethod="resize"
                         className="w-16 h-16 rounded-full mr-3"
                         resizeMode="cover"
                       />

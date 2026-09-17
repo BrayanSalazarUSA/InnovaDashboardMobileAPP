@@ -303,10 +303,20 @@ export default function ImageUploader({
                     overflow: "hidden",
                   }}
                 >
+                  {/*
+                    resizeMethod="resize" hace que Android reduzca la foto
+                    MIENTRAS la decodifica. Sin esto, una foto de 12 MP ocupa
+                    unos 48 MB de memoria aunque se vea del tamano de una
+                    estampilla; con seis o siete la app se pasa del limite y
+                    Android la mata sin ningun error de JavaScript. Ese era el
+                    cierre que aparecia "en cualquier momento" despues de
+                    agregar fotos.
+                  */}
                   <Image
                     source={{ uri: displayUri }}
                     style={{ width: "100%", height: "100%" }}
                     resizeMode="cover"
+                    resizeMethod="resize"
                   />
 
                   <TouchableOpacity

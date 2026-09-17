@@ -2,7 +2,7 @@
   "expo": {
     "name": "Innova Dashboard App",
     "slug": "pending-reports-mobile",
-    "version": "3.2.2",
+    "version": "3.2.3",
     "orientation": "portrait",
     "icon": "./assets/images/logo-innova.png",
     "scheme": "pendingreportsmobile",
@@ -23,7 +23,7 @@
       "package": "com.vinixius99.pendingreportsmobile",
       "googleServicesFile": "./config/google-services.json",
       "googleMapsApiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc",
-      "versionCode": 30202
+      "versionCode": 30203
     },
     "web": {
       "output": "static",
@@ -69,7 +69,8 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "./plugins/withLargeHeap"
     ],
     "experiments": {
       "typedRoutes": true,

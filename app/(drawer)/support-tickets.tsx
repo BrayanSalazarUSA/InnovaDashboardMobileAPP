@@ -477,7 +477,7 @@ export default function SupportTicketsScreen() {
       });
       setTickets(response?.items || []);
       void loadCounts();
-    } catch {
+    } catch (error) {
       recordDiagnostic({
         source: "supportTickets.loadTickets",
         message: "No se pudieron cargar los casos de soporte.",
@@ -1048,6 +1048,7 @@ export default function SupportTicketsScreen() {
             >
               <Image
                 source={{ uri: preview.uri }}
+              resizeMethod="resize"
                 className="w-28 h-24"
                 resizeMode="cover"
               />
