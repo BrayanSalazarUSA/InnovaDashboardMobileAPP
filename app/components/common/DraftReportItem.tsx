@@ -9,6 +9,24 @@ type Props = {
   onDelete: () => void;
 };
 
+/**
+ * Un borrador viejo puede traer la fecha vacia o con otro formato, y
+ * toLocaleString sobre una fecha invalida ensucia la tarjeta o revienta segun
+ * el motor. Mejor un texto neutro que una pantalla caida.
+ */
+function formatEdited(value: string | undefined) {
+  if (!value) return "sin fecha";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "sin fecha";
+
+  try {
+    return date.toLocaleString();
+  } catch {
+    return date.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
 export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
   return (
     <TouchableOpacity
@@ -70,7 +88,7 @@ export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
           </Text>
         </View>
 
-        {draft.isHighPriority && (
+        {Boolean(draft.isHighPriority) && (
           <View className="flex-row items-center bg-[#FDECEA] px-3 py-1 rounded-full">
             <Ionicons name="alert-circle" size={14} color="#D32F2F" />
             <Text className="text-xs text-[#D32F2F] ml-1 font-semibold">
@@ -105,7 +123,7 @@ export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
           FOOTER
       ======================= */}
       <Text className="text-xs text-gray-400 mt-3">
-        Última edición: {new Date(draft.updatedAt).toLocaleString()}
+        Última edición: {formatEdited(draft.updatedAt)}
       </Text>
     </TouchableOpacity>
   );

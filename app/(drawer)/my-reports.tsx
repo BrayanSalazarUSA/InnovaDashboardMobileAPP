@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { recordDiagnostic } from "../../utils/diagnostics";
 import { DraftService } from "../../services/DraftService";
 import DraftReportItem from "../components/common/DraftReportItem";
 import Header from "../components/common/Header";
@@ -22,8 +23,25 @@ export default function MyReportsScreen() {
      LOAD DRAFTS
   ========================== */
   const loadDrafts = async () => {
-    const data = await DraftService.getAll();
-    setDrafts(data.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+    try {
+      const data = await DraftService.getAll();
+      const list = Array.isArray(data) ? data : [];
+
+      // Un borrador sin fecha rompia el sort y dejaba la pantalla a medias.
+      setDrafts(
+        [...list].sort((a, b) =>
+          String(b?.updatedAt ?? "").localeCompare(String(a?.updatedAt ?? "")),
+        ),
+      );
+    } catch (error) {
+      recordDiagnostic({
+        level: "error",
+        source: "mis-reportes",
+        message: "No se pudieron leer los borradores guardados",
+        error,
+      });
+      setDrafts([]);
+    }
   };
 
   useFocusEffect(

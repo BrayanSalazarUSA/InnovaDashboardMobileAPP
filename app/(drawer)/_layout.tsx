@@ -3,7 +3,14 @@ import { Drawer } from "expo-router/drawer";
 import { useState } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 
+import ScreenErrorBoundary from "../components/common/ScreenErrorBoundary";
 import { getAppVersionLabel } from "../../utils/diagnostics";
+
+/**
+ * expo-router usa este export cuando una pantalla de este grupo falla al
+ * dibujarse. Sin el, el error cierra la app entera y no queda rastro.
+ */
+export { ScreenErrorBoundary as ErrorBoundary };
 
 export default function DrawerLayout() {
   const [dark, setDark] = useState(false);
