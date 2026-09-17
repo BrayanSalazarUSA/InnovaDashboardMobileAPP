@@ -34,15 +34,33 @@ MSG
 fi
 
 if ! "$ADB" get-state >/dev/null 2>&1; then
-  cat <<MSG
+  cat <<'MSG'
 
   [!] No hay ningun telefono conectado.
 
+  ---- POR CABLE ----
       1. Conecta el celular por USB.
       2. En el celular: Ajustes > Acerca del telefono > tocar 7 veces
-         "Numero de compilacion" para activar Opciones de desarrollo.
-      3. Ajustes > Opciones de desarrollo > activar "Depuracion por USB".
+         "Version de MIUI" (o "Numero de compilacion") para activar
+         Opciones de desarrollo.
+      3. Ajustes > Ajustes adicionales > Opciones de desarrollo >
+         activar "Depuracion por USB".
       4. Acepta el aviso que sale en el celular al conectarlo.
+
+      En Xiaomi tambien hay que activar "Instalar via USB" y, si aparece,
+      "Depuracion USB (ajustes de seguridad)". Piden iniciar sesion con la
+      cuenta Mi y tener datos moviles encendidos un momento.
+
+  ---- SIN CABLE (Android 11 o mas nuevo) ----
+      1. Opciones de desarrollo > "Depuracion inalambrica" > activar.
+      2. Entrar ahi y tocar "Vincular dispositivo con codigo".
+      3. En el Mac, con el codigo y la IP:PUERTO que muestra el celular:
+
+           adb pair IP:PUERTO_DE_VINCULACION
+           adb connect IP:PUERTO_DE_DEPURACION
+
+         (son dos puertos distintos, el celular muestra los dos)
+      4. Vuelve a correr este script.
 
 MSG
   exit 1
