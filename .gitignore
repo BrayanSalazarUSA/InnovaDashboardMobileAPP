@@ -53,3 +53,6 @@ config/google-services.json
 
 # Registros de fallos capturados del telefono: sirven una vez y no van a git
 /diagnostico/*.log
+
+# Copias temporales del historial para compilar versiones viejas
+/.rollback/
