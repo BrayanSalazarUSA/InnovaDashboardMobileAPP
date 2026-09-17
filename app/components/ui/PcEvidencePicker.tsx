@@ -19,6 +19,7 @@ import {
   Dimensions,
   Image,
   Modal,
+  RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -177,6 +178,7 @@ export default function PcEvidencePicker({
             ? "Evidencia guardada en la galería"
             : `${saved} evidencias guardadas en la galería`,
         );
+        if (isGallery) setSelected([]);
       } else {
         flash(`${saved} guardadas · ${failed} no se pudieron guardar`, "error");
       }
@@ -362,7 +364,13 @@ export default function PcEvidencePicker({
         </View>
 
         {/* CUERPO */}
-        <ScrollView className="flex-1 px-4" contentContainerStyle={{ paddingVertical: 16 }}>
+        <ScrollView
+          className="flex-1 px-4"
+          contentContainerStyle={{ paddingVertical: 16 }}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={load} tintColor="#A67C00" colors={["#A67C00"]} />
+          }
+        >
           {loading && (
             <View className="items-center py-16">
               <ActivityIndicator color="#A67C00" />
