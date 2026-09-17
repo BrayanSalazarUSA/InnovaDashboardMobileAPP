@@ -16,7 +16,6 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Dimensions,
   Image,
   Modal,
@@ -25,22 +24,29 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import FlashNote, { FlashMessage } from "./FlashNote";
 import MediaViewer from "./MediaViewer";
 
 type Props = {
-  visible: boolean;
-  onClose: () => void;
-  initialSelection: PcCapture[];
-  onConfirm: (captures: PcCapture[]) => void;
+  /**
+   * "picker": se abre como modal desde el formulario y termina en
+   * "Agregar N evidencias".
+   * "gallery": es una pantalla del menu (Escaneos). No hay limite ni boton de
+   * agregar: el agente entra, elige y comparte, sin pasar por un reporte.
+   */
+  mode?: "picker" | "gallery";
+  visible?: boolean;
+  onClose?: () => void;
+  initialSelection?: PcCapture[];
+  onConfirm?: (captures: PcCapture[]) => void;
   maxSelectable?: number;
 };
 
-const TIME_WINDOWS = [
-  { label: "15 min", minutes: 15 },
-  { label: "1 hora", minutes: 60 },
-  { label: "4 horas", minutes: 240 },
-  { label: "24 horas", minutes: 1440 },
-];
+// Se trae lo del ultimo dia y se agrupa por PC. Antes habia filtros de 15 min /
+// 1 h / 4 h / 24 h: al equipo le resultaba confuso ver la pantalla vacia y no
+// entender que era el filtro, no que faltaran evidencias.
+const WINDOW_MINUTES = 1440;
 
 const screenWidth = Dimensions.get("window").width;
 const TILE = (screenWidth - 16 * 2 - 10 * 2) / 3;
@@ -70,31 +76,40 @@ function groupCaptures(captures: PcCapture[]) {
 }
 
 export default function PcEvidencePicker({
-  visible,
+  mode = "picker",
+  visible = true,
   onClose,
   initialSelection,
   onConfirm,
-  maxSelectable = 10,
+  maxSelectable,
 }: Props) {
+  const isGallery = mode === "gallery";
+  // En la galeria no hay reporte al final, asi que no hay tope de seleccion.
+  const limit = maxSelectable ?? (isGallery ? Number.MAX_SAFE_INTEGER : 10);
+  const insets = useSafeAreaInsets();
+
   const [captures, setCaptures] = useState<PcCapture[]>([]);
   const [stations, setStations] = useState<string[]>([]);
   const [station, setStation] = useState<string | null>(null);
-  const [minutes, setMinutes] = useState(60);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<PcCapture[]>(initialSelection);
+  const [selected, setSelected] = useState<PcCapture[]>(initialSelection ?? []);
   const [busy, setBusy] = useState<string | null>(null);
   const [viewing, setViewing] = useState<PcCapture | null>(null);
+  const [note, setNote] = useState<FlashMessage | null>(null);
+
+  const flash = (text: string, tone: FlashMessage["tone"] = "ok") =>
+    setNote({ text, tone, key: Date.now() });
 
   useEffect(() => {
-    if (visible) setSelected(initialSelection);
+    if (visible && initialSelection) setSelected(initialSelection);
   }, [visible, initialSelection]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const items = await listRecentCaptures({ station, minutes });
+      const items = await listRecentCaptures({ station, minutes: WINDOW_MINUTES });
       setCaptures(items);
     } catch (e: any) {
       setError(e?.message || "No se pudieron cargar las evidencias del PC.");
@@ -102,7 +117,7 @@ export default function PcEvidencePicker({
     } finally {
       setLoading(false);
     }
-  }, [station, minutes]);
+  }, [station]);
 
   useEffect(() => {
     if (!visible) return;
@@ -120,11 +135,8 @@ export default function PcEvidencePicker({
       const exists = prev.some((c) => c.id === capture.id);
       if (exists) return prev.filter((c) => c.id !== capture.id);
 
-      if (prev.length >= maxSelectable) {
-        Alert.alert(
-          "Límite alcanzado",
-          `Un reporte admite ${maxSelectable} evidencias. Quita alguna para agregar otra.`,
-        );
+      if (prev.length >= limit) {
+        flash(`Un reporte admite ${limit} evidencias`, "error");
         return prev;
       }
       return [...prev, capture];
@@ -143,9 +155,9 @@ export default function PcEvidencePicker({
         return prev.filter((c) => !remove.has(c.id));
       }
 
-      const room = maxSelectable - prev.length;
+      const room = limit - prev.length;
       if (room <= 0) {
-        Alert.alert("Límite alcanzado", `Un reporte admite ${maxSelectable} evidencias.`);
+        flash(`Un reporte admite ${limit} evidencias`, "error");
         return prev;
       }
       return [...prev, ...missing.slice(0, room)];
@@ -153,28 +165,34 @@ export default function PcEvidencePicker({
   };
 
   const handleSaveToGallery = async (items: PcCapture[]) => {
+    if (items.length === 0) return;
+
     setBusy("gallery");
     try {
       const { saved, failed } = await saveCapturesToGallery(items);
-      Alert.alert(
-        failed === 0 ? "Listo" : "Guardado parcial",
-        `${saved} evidencia${saved === 1 ? "" : "s"} en la galería` +
-          (failed > 0 ? `, ${failed} no se pudieron guardar.` : ".") +
-          "\n\nPara que el cliente reciba la calidad original, envíala en WhatsApp como documento, no como foto.",
-      );
+
+      if (failed === 0) {
+        flash(
+          saved === 1
+            ? "Evidencia guardada en la galería"
+            : `${saved} evidencias guardadas en la galería`,
+        );
+      } else {
+        flash(`${saved} guardadas · ${failed} no se pudieron guardar`, "error");
+      }
     } catch (e: any) {
-      Alert.alert("No se pudo guardar", e?.message || "Intenta de nuevo.");
+      flash(e?.message || "No se pudo guardar en la galería", "error");
     } finally {
       setBusy(null);
     }
   };
 
   const handleShare = async () => {
+    if (selected.length === 0) return;
+
+    // El menu de compartir de Android admite un archivo por vez.
     if (selected.length > 1) {
-      Alert.alert(
-        "Solo una a la vez",
-        "El menú de compartir de Android admite un archivo por vez. Para varias, usa Guardar en galería y selecciónalas todas dentro de WhatsApp.",
-      );
+      flash("Compartir admite una a la vez · usa Guardar en galería", "error");
       return;
     }
 
@@ -182,7 +200,7 @@ export default function PcEvidencePicker({
     try {
       await shareCapture(selected[0]);
     } catch (e: any) {
-      Alert.alert("No se pudo compartir", e?.message || "Intenta de nuevo.");
+      flash(e?.message || "No se pudo compartir", "error");
     } finally {
       setBusy(null);
     }
@@ -300,17 +318,24 @@ export default function PcEvidencePicker({
     );
   };
 
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+  const body = (
+    <>
       <View className="flex-1 bg-[#FAF7EE]">
         {/* CABECERA */}
-        <View className="px-4 pt-14 pb-3 bg-white border-b border-[#EDE4CC]">
+        <View
+          className="px-4 pb-3 bg-white border-b border-[#EDE4CC]"
+          style={{ paddingTop: isGallery ? 14 : insets.top + 12 }}
+        >
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-3">
-              <Text className="text-lg font-bold text-[#6B5200]">Evidencias del PC</Text>
+              <Text className="text-lg font-bold text-[#6B5200]">
+                {isGallery ? "Escaneos" : "Evidencias del PC"}
+              </Text>
               <Text className="text-xs text-[#9A8A63] mt-0.5">
                 {selected.length > 0
-                  ? `${selected.length} de ${maxSelectable} seleccionadas`
+                  ? isGallery
+                    ? `${selected.length} seleccionada${selected.length === 1 ? "" : "s"}`
+                    : `${selected.length} de ${limit} seleccionadas`
                   : "Capturas en alta calidad desde los monitores"}
               </Text>
             </View>
@@ -318,20 +343,17 @@ export default function PcEvidencePicker({
             <TouchableOpacity onPress={load} className="p-2 mr-1">
               <MaterialCommunityIcons name="refresh" size={22} color="#A67C00" />
             </TouchableOpacity>
-            <TouchableOpacity onPress={onClose} className="p-2">
-              <MaterialCommunityIcons name="close" size={24} color="#6B5200" />
-            </TouchableOpacity>
+
+            {!isGallery && (
+              <TouchableOpacity onPress={onClose} className="p-2">
+                <MaterialCommunityIcons name="close" size={24} color="#6B5200" />
+              </TouchableOpacity>
+            )}
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3">
             {chip("Todos los PCs", station === null, () => setStation(null), "all")}
             {stations.map((code) => chip(code, station === code, () => setStation(code), code))}
-          </ScrollView>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
-            {TIME_WINDOWS.map((w) =>
-              chip(w.label, minutes === w.minutes, () => setMinutes(w.minutes), w.label),
-            )}
           </ScrollView>
 
           <Text className="text-[#9A8A63] text-[11px] mt-2">
@@ -365,8 +387,8 @@ export default function PcEvidencePicker({
             <View className="items-center py-14 px-8">
               <MaterialCommunityIcons name="monitor" size={40} color="#C9B98B" />
               <Text className="text-[#9A8A63] text-center mt-3 text-sm">
-                No hay evidencias capturadas desde los PCs en esta ventana de tiempo.
-                Prueba ampliándola o revisa que el programa esté abierto en el monitor.
+                No hay evidencias capturadas desde los PCs en las últimas 24 horas.
+                Revisa que el programa esté abierto en el monitor.
               </Text>
             </View>
           )}
@@ -416,13 +438,16 @@ export default function PcEvidencePicker({
         </ScrollView>
 
         {/* PIE */}
-        <View className="px-4 py-3 pb-8 bg-white border-t border-[#EDE4CC]">
-          {selected.length > 0 && (
-            <View className="flex-row mb-2.5" style={{ gap: 8 }}>
+        <View
+          className="px-4 pt-3 bg-white border-t border-[#EDE4CC]"
+          style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+        >
+          {(selected.length > 0 || isGallery) && (
+            <View className={isGallery ? "flex-row" : "flex-row mb-2.5"} style={{ gap: 8 }}>
               <TouchableOpacity
                 onPress={() => handleSaveToGallery(selected)}
-                disabled={busy !== null}
-                style={{ flex: 1, opacity: busy ? 0.5 : 1 }}
+                disabled={busy !== null || selected.length === 0}
+                style={{ flex: 1, opacity: busy || selected.length === 0 ? 0.45 : 1 }}
                 className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
               >
                 <MaterialCommunityIcons name="download" size={17} color="#8A7433" />
@@ -433,8 +458,8 @@ export default function PcEvidencePicker({
 
               <TouchableOpacity
                 onPress={handleShare}
-                disabled={busy !== null}
-                style={{ flex: 1, opacity: busy ? 0.5 : 1 }}
+                disabled={busy !== null || selected.length === 0}
+                style={{ flex: 1, opacity: busy || selected.length === 0 ? 0.45 : 1 }}
                 className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
               >
                 <MaterialCommunityIcons name="share-variant" size={17} color="#8A7433" />
@@ -445,22 +470,30 @@ export default function PcEvidencePicker({
             </View>
           )}
 
-          <TouchableOpacity
-            onPress={() => {
-              onConfirm(selected);
-              onClose();
-            }}
-            className={`rounded-2xl py-4 items-center ${
-              selected.length ? "bg-[#A67C00]" : "bg-[#D8CEB2]"
-            }`}
-          >
-            <Text className="text-white font-bold text-base">
-              {selected.length
-                ? `Agregar ${selected.length} evidencia${selected.length === 1 ? "" : "s"}`
-                : "Selecciona al menos una"}
-            </Text>
-          </TouchableOpacity>
+          {!isGallery && (
+            <TouchableOpacity
+              onPress={() => {
+                onConfirm?.(selected);
+                onClose?.();
+              }}
+              className={`rounded-2xl py-4 items-center ${
+                selected.length ? "bg-[#A67C00]" : "bg-[#D8CEB2]"
+              }`}
+            >
+              <Text className="text-white font-bold text-base">
+                {selected.length
+                  ? `Agregar ${selected.length} evidencia${selected.length === 1 ? "" : "s"}`
+                  : "Selecciona al menos una"}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
+
+        <FlashNote
+          note={note}
+          onDone={() => setNote(null)}
+          bottom={Math.max(insets.bottom, 12) + (isGallery ? 78 : 150)}
+        />
       </View>
 
       <MediaViewer
@@ -482,6 +515,16 @@ export default function PcEvidencePicker({
         onDownload={() => viewing && handleSaveToGallery([viewing])}
         downloading={busy === "gallery"}
       />
+    </>
+  );
+
+  // En el formulario va como modal; como pantalla del menu va tal cual, con la
+  // cabecera del drawer encima.
+  if (isGallery) return body;
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      {body}
     </Modal>
   );
 }

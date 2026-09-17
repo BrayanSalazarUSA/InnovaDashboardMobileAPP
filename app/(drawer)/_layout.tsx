@@ -95,6 +95,17 @@ export default function DrawerLayout() {
       />
 
       <Drawer.Screen
+        name="scans"
+        options={{
+          drawerLabel: "Escaneos",
+          title: "Escaneos",
+          drawerIcon: ({ color, size }) => (
+            <Ionicons name="images-outline" color={color} size={size} />
+          ),
+        }}
+      />
+
+      <Drawer.Screen
         name="protocols"
         options={{
           drawerLabel: "Protocolos",
