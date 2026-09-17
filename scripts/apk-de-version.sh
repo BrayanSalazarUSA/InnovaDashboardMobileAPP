@@ -69,6 +69,32 @@ npm install --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-
 
 echo "  [3/5] Preparando android/ ..."
 cp -R "$RAIZ/config" ./config 2>/dev/null || true
+
+# Las versiones viejas apuntan googleServicesFile dentro de android/, que
+# prebuild --clean borra justo antes de ir a leerlo: el circulo vicioso que
+# arreglamos despues. Se reapunta a config/, que acabamos de copiar.
+python3 - <<'PYEOF'
+import io, json, collections, os
+
+p = 'app.json'
+d = json.load(io.open(p, encoding='utf-8'), object_pairs_hook=collections.OrderedDict)
+android = d['expo'].setdefault('android', collections.OrderedDict())
+actual = android.get('googleServicesFile', '')
+
+if os.path.exists('config/google-services.json'):
+    if actual != './config/google-services.json':
+        android['googleServicesFile'] = './config/google-services.json'
+        io.open(p, 'w', encoding='utf-8').write(
+            json.dumps(d, ensure_ascii=False, indent=2) + "\n")
+        print('        google-services.json reapuntado a config/')
+elif actual:
+    # No hay copia que ofrecer: mejor quitarlo que fallar el prebuild entero.
+    android.pop('googleServicesFile', None)
+    io.open(p, 'w', encoding='utf-8').write(
+        json.dumps(d, ensure_ascii=False, indent=2) + "\n")
+    print('        [!] sin config/google-services.json: se compila sin Firebase')
+PYEOF
+
 rm -rf android
 npx expo prebuild --platform android --clean >/dev/null
 
