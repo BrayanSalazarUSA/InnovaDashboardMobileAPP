@@ -20,6 +20,15 @@ RAIZ="$(pwd)"
 COMMIT="${1:-}"
 FORZAR_CODE="${2:-}"
 
+# Si el comando se pega junto con su comentario, el "#" y lo que sigue llegan
+# como argumentos. Se ignoran en vez de reventar.
+if [ "${COMMIT#\#}" != "$COMMIT" ]; then COMMIT=""; fi
+if [ "${FORZAR_CODE#\#}" != "$FORZAR_CODE" ]; then FORZAR_CODE=""; fi
+
+case "$FORZAR_CODE" in
+  ''|*[!0-9]*) FORZAR_CODE="" ;;
+esac
+
 if [ -z "$COMMIT" ]; then
   echo
   echo "  Uso: ./scripts/apk-de-version.sh <commit> [versionCode]"
