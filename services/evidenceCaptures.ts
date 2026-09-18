@@ -15,6 +15,8 @@ export type PcCapture = {
   height?: number;
   sizeBytes?: number;
   durationSeconds?: number;
+  /** "image/jpeg", "image/png" o "video/mp4", segun lo que mando el PC. */
+  mimeType?: string;
   status: "AVAILABLE" | "LINKED" | "ARCHIVED";
   pendingReportId?: number | null;
 };
@@ -36,13 +38,36 @@ export function captureThumbnailUrl(captureId: number): string {
   return `${API_URL}/evidence-captures/${captureId}/thumbnail`;
 }
 
+/**
+ * Tipo real del archivo. La app de escritorio paso de PNG a JPEG, asi que dar
+ * el formato por sentado ya no vale: un archivo llamado .png que por dentro es
+ * JPEG lo rechazan algunos destinos al compartirlo.
+ */
+export function captureMimeType(capture: PcCapture): string {
+  const declarado = String(capture.mimeType || "").toLowerCase();
+  if (declarado.startsWith("image/") || declarado.startsWith("video/")) {
+    return declarado;
+  }
+
+  return capture.captureType === "VIDEO" ? "video/mp4" : "image/jpeg";
+}
+
+export function captureExtension(capture: PcCapture): string {
+  const mime = captureMimeType(capture);
+
+  if (mime === "video/mp4") return "mp4";
+  if (mime === "image/png") return "png";
+  if (mime === "image/jpeg") return "jpg";
+
+  return mime.startsWith("video/") ? "mp4" : "jpg";
+}
+
 export function captureFileName(capture: PcCapture): string {
   const stamp = String(capture.capturedAt ?? "")
     .replace(/[^0-9]/g, "")
     .slice(0, 14);
   const station = (capture.stationCode || "PC").replace(/[^A-Za-z0-9_-]/g, "");
-  const extension = capture.captureType === "VIDEO" ? "mp4" : "png";
-  return `innova_${station}_${stamp || capture.id}.${extension}`;
+  return `innova_${station}_${stamp || capture.id}.${captureExtension(capture)}`;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

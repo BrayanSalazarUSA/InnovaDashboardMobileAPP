@@ -8,6 +8,7 @@ import {
   PcCapture,
   captureFileName,
   captureFileUrl,
+  captureMimeType,
 } from "./evidenceCaptures";
 
 /**
@@ -72,9 +73,15 @@ export async function shareCapture(capture: PcCapture): Promise<void> {
 
   const uri = await downloadToCache(capture);
 
+  const mime = captureMimeType(capture);
+
   await Sharing.shareAsync(uri, {
-    mimeType: capture.captureType === "VIDEO" ? "video/mp4" : "image/png",
+    mimeType: mime,
     dialogTitle: "Enviar evidencia",
-    UTI: capture.captureType === "VIDEO" ? "public.movie" : "public.png",
+    UTI: mime.startsWith("video/")
+      ? "public.movie"
+      : mime === "image/png"
+        ? "public.png"
+        : "public.jpeg",
   });
 }
