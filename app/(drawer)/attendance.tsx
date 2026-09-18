@@ -20,13 +20,12 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
-import * as ImagePicker from "expo-image-picker";
+import SelfieCamera from "@/app/components/ui/SelfieCamera";
 import AdaptiveMotionView from "@/components/ui/AdaptiveMotionView";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Image,
   Modal,
   Platform,
@@ -896,6 +895,12 @@ export default function AttendanceScreen() {
   const securityPromptResolverRef = useRef<((value: string | null) => void) | null>(
     null,
   );
+  /** La camara vive dentro de la app: se abre como modal y resuelve una promesa. */
+  const selfieResolverRef = useRef<((uri: string | null) => void) | null>(null);
+  const [selfieCamera, setSelfieCamera] = useState<{
+    visible: boolean;
+    contextLabel: string;
+  }>({ visible: false, contextLabel: "registro del turno" });
   const [employees, setEmployees] = useState<AttendanceEmployee[]>([]);
   const [employeeQuery, setEmployeeQuery] = useState("");
   const [selectedEmployee, setSelectedEmployee] =
@@ -1125,6 +1130,20 @@ export default function AttendanceScreen() {
     }, [loadDashboard, loadEmployees]),
   );
 
+  const closeSelfieCamera = (uri: string | null) => {
+    const resolver = selfieResolverRef.current;
+    selfieResolverRef.current = null;
+    setSelfieCamera((actual) => ({ ...actual, visible: false }));
+    resolver?.(uri);
+  };
+
+  /**
+   * Abre la camara de la app y devuelve la foto (o null si se cancelo).
+   *
+   * Ya no se usa la camara del sistema: esa manda la app al fondo y en
+   * celulares con poca memoria Android la mata justo al volver, que era el
+   * "le doy al chulito y se cierra la app".
+   */
   const captureSelfie = async ({
     contextLabel = "registro del turno",
     persistPreview = true,
@@ -1133,57 +1152,27 @@ export default function AttendanceScreen() {
     contextLabel?: string;
     persistPreview?: boolean;
     /**
-     * Que estabamos haciendo al abrir la camara. Se guarda en el telefono para
-     * poder decirlo si Android mata la app mientras la camara esta al frente.
+     * Que estabamos haciendo al abrir la camara. Se guarda en el telefono por
+     * si el celular igual cierra la app: al reabrir se dice que paso.
      */
     intent?: Omit<PunchIntent, "savedAt">;
   } = {}) => {
     try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-
-      if (!permission.granted) {
-        const canOpenSettings = !permission.canAskAgain;
-        Alert.alert(
-          "Permiso requerido",
-          `Necesitamos la camara para tomar la selfie del ${contextLabel}.`,
-          canOpenSettings
-            ? [
-                { text: "Cancelar", style: "cancel" },
-                {
-                  text: "Abrir ajustes",
-                  onPress: () => void Linking.openSettings(),
-                },
-              ]
-            : [{ text: "Entendido" }],
-        );
-        return null;
-      }
-
       if (intent) await savePunchIntent(intent);
 
-      const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: false,
-        aspect: [1, 1],
-        quality: Platform.OS === "android" ? 0.45 : 0.6,
-        mediaTypes: ["images"],
-        cameraType: ImagePicker.CameraType.front,
-        base64: false,
-        exif: false,
+      const uri = await new Promise<string | null>((resolve) => {
+        // Si habia una camara abierta sin resolver, se cierra sin foto.
+        selfieResolverRef.current?.(null);
+        selfieResolverRef.current = resolve;
+        setSelfieCamera({ visible: true, contextLabel });
       });
 
-      if (result.canceled) {
-        return null;
-      }
-
-      const nextSelfieUri = result.assets[0]?.uri ?? null;
-      if (persistPreview) {
-        setSelfieUri(nextSelfieUri);
-      }
-      return nextSelfieUri;
+      if (uri && persistPreview) setSelfieUri(uri);
+      return uri;
     } catch (error) {
       recordDiagnostic({
         source: "attendance.captureSelfie",
-        message: `Fallo al abrir la camara para ${contextLabel}.`,
+        message: `Fallo la camara para ${contextLabel}.`,
         error,
       });
       Alert.alert(
@@ -1192,7 +1181,6 @@ export default function AttendanceScreen() {
       );
       return null;
     } finally {
-      // Si llegamos hasta aca, la app sobrevivio a la camara.
       if (intent) await clearPunchIntent();
     }
   };
@@ -2246,7 +2234,7 @@ export default function AttendanceScreen() {
         respaldo que exige.
       */}
       <Modal
-        visible={Boolean(pendingSelfieSession)}
+        visible={Boolean(pendingSelfieSession) && !selfieCamera.visible}
         transparent
         animationType="fade"
         onRequestClose={() => setPendingSelfieSession(null)}
@@ -2288,6 +2276,12 @@ export default function AttendanceScreen() {
           </View>
         </View>
       </Modal>
+      <SelfieCamera
+        visible={selfieCamera.visible}
+        contextLabel={selfieCamera.contextLabel}
+        onCancel={() => closeSelfieCamera(null)}
+        onCaptured={(uri: string) => closeSelfieCamera(uri)}
+      />
       <SecurityCodeModal
         visible={securityPrompt.visible}
         employeeName={securityPrompt.employeeName}

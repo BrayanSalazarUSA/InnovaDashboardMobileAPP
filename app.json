@@ -2,7 +2,7 @@
   "expo": {
     "name": "Innova Dashboard App",
     "slug": "pending-reports-mobile",
-    "version": "3.2.11",
+    "version": "3.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/logo-innova.png",
     "scheme": "pendingreportsmobile",
@@ -23,7 +23,7 @@
       "package": "com.vinixius99.pendingreportsmobile",
       "googleServicesFile": "./config/google-services.json",
       "googleMapsApiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc",
-      "versionCode": 30211,
+      "versionCode": 30300,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc"
@@ -44,6 +44,13 @@
           "sounds": [
             "./assets/protocol_rington.wav"
           ]
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Innova usa la camara para la selfie de inicio y fin de turno.",
+          "recordAudioAndroid": false
         }
       ],
       [
