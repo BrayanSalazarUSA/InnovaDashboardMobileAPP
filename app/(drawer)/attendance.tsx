@@ -1293,47 +1293,57 @@ export default function AttendanceScreen() {
   };
 
   /**
-   * Vuelve a intentar la selfie de un turno que ya quedo registrado. El turno
-   * no se toca: solo se le adjunta la foto que falto.
+   * Toma la selfie del turno y la sube. El turno ya esta registrado cuando se
+   * llama a esto: pase lo que pase con la foto, no se toca.
    */
-  const retryPendingSelfie = async () => {
-    if (!pendingSelfieSession) return;
-
-    const { sessionId, employeeName, kind } = pendingSelfieSession;
+  const completeSelfie = async (target: {
+    sessionId: number;
+    employeeName: string;
+    kind: "clock-in" | "clock-out";
+  }) => {
+    const { sessionId, employeeName, kind } = target;
     const esSalida = kind === "clock-out";
 
     const selfie = await captureSelfie({
       contextLabel: esSalida ? "final de turno" : "inicio de turno",
       persistPreview: false,
-      intent: { kind, employeeName, sessionId },
+      intent: target,
     });
 
-    if (!selfie) return;
+    if (!selfie) {
+      // Cancelo la camara: el aviso queda en pantalla para que la tome.
+      setPendingSelfieSession(target);
+      return;
+    }
 
     setRetryingSelfie(true);
     try {
       if (esSalida) await AttendanceApi.uploadClockOutSelfie(sessionId, selfie);
       else await AttendanceApi.uploadClockInSelfie(sessionId, selfie);
+
       setPendingSelfieSession(null);
-      await loadDashboard();
+      await loadDashboard().catch(() => undefined);
       await showSuccessFeedback(
-        "Selfie guardada",
-        `El registro de ${employeeName} quedo completo.`,
+        esSalida ? "Salida registrada" : "Turno registrado",
+        `${employeeName} quedo registrado con su foto.`,
       );
     } catch (error) {
       recordDiagnostic({
-        source: "attendance.retryClockInSelfie",
+        source: esSalida
+          ? "attendance.clockOutSelfieUpload"
+          : "attendance.clockInSelfieUpload",
         message: `No se pudo subir la selfie del turno ${sessionId}.`,
         error,
       });
 
-      // La foto no se tira: se reintenta sola cuando la app vuelva a abrirse
-      // con señal.
+      // La foto no se tira: se sube sola cuando la app vuelva a abrirse con
+      // señal. El turno ya esta, asi que esto no se le presenta como un error.
       await rememberPendingSelfie({ sessionId, uri: selfie, employeeName, kind });
-
-      Alert.alert(
-        "La foto quedo guardada",
-        "El turno sigue registrado. La selfie se sube sola cuando haya mejor senal.",
+      setPendingSelfieSession(null);
+      await loadDashboard().catch(() => undefined);
+      await showSuccessFeedback(
+        esSalida ? "Salida registrada" : "Turno registrado",
+        "La foto se subira sola cuando haya mejor senal.",
       );
     } finally {
       setRetryingSelfie(false);
@@ -1380,10 +1390,9 @@ export default function AttendanceScreen() {
       await loadDashboard().catch(() => undefined);
 
       if (SELFIE_REQUIRED) {
-        // Ese modal ES la confirmacion: dice "Turno registrado" y desde ahi se
-        // toma la foto, o se deja para despues. Un solo aviso, no dos.
+        // El turno ya esta hecho: la camara se abre de una, sin preguntar.
         await successHaptic();
-        setPendingSelfieSession({
+        await completeSelfie({
           sessionId: session.sessionId,
           employeeName,
           kind: "clock-in",
@@ -1507,7 +1516,7 @@ export default function AttendanceScreen() {
             }
             if (SELFIE_REQUIRED) {
               await successHaptic();
-              setPendingSelfieSession({
+              await completeSelfie({
                 sessionId: session.sessionId,
                 employeeName: employee.name,
                 kind: "clock-out",
@@ -2244,35 +2253,28 @@ export default function AttendanceScreen() {
             <View className="items-center">
               <Ionicons name="camera-outline" size={40} color="#C9A13B" />
               <Text className="text-lg font-bold text-[#6B5200] mt-3 text-center">
-                {pendingSelfieSession?.kind === "clock-out"
-                  ? "Salida registrada"
-                  : "Turno registrado"}
+                Falta la foto
               </Text>
               <Text className="text-sm text-gray-600 mt-2 text-center">
                 {pendingSelfieSession?.employeeName} quedo registrado a la hora
-                correcta. Ahora si, la foto.
+                correcta, pero sin la selfie que pide la politica.
               </Text>
             </View>
 
             <TouchableOpacity
-              onPress={() => void retryPendingSelfie()}
+              onPress={() => {
+                if (pendingSelfieSession) void completeSelfie(pendingSelfieSession);
+              }}
               disabled={retryingSelfie}
               activeOpacity={0.9}
               className="bg-[#A67C00] rounded-2xl py-4 items-center mt-5"
               style={{ opacity: retryingSelfie ? 0.6 : 1 }}
             >
               <Text className="text-white font-semibold text-base">
-                {retryingSelfie ? "Subiendo..." : "Tomar la selfie ahora"}
+                {retryingSelfie ? "Subiendo..." : "Tomar la foto"}
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={() => setPendingSelfieSession(null)}
-              disabled={retryingSelfie}
-              className="py-3 items-center mt-1"
-            >
-              <Text className="text-[#8A7433] text-sm">Mas tarde</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </Modal>

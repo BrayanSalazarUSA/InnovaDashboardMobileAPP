@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { recordDiagnostic } from "../../../utils/diagnostics";
 
@@ -38,6 +39,11 @@ export default function SelfieCamera({
   const [facing, setFacing] = useState<CameraType>("front");
   const [busy, setBusy] = useState(false);
   const cameraRef = useRef<CameraView | null>(null);
+  const insets = useSafeAreaInsets();
+
+  // El boton de disparar quedaba pegado al borde de abajo del celular, justo
+  // encima de la barra de gestos. Se sube con el area segura mas un respiro.
+  const bottomPadding = Math.max(insets.bottom, 12) + 26;
 
   // Se pide el permiso apenas se abre la camara: un toque menos para el agente.
   useEffect(() => {
@@ -124,8 +130,11 @@ export default function SelfieCamera({
           animateShutter={false}
         />
 
-        <View className="absolute bottom-0 left-0 right-0 pb-10 pt-6 items-center bg-black/45">
-          <Text className="text-[#E8E2D2] text-sm mb-5">
+        <View
+          className="absolute bottom-0 left-0 right-0 pt-7 items-center bg-black/45"
+          style={{ paddingBottom: bottomPadding }}
+        >
+          <Text className="text-[#E8E2D2] text-sm mb-6">
             Selfie del {contextLabel}
           </Text>
 
