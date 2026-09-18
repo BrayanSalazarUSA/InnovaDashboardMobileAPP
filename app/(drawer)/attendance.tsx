@@ -4,13 +4,19 @@ import {
   rememberPendingSelfie,
 } from "@/services/pendingSelfies";
 import {
+  PunchIntent,
+  clearPunchIntent,
+  readPunchIntent,
+  savePunchIntent,
+} from "@/services/punchIntent";
+import {
   AttendanceDashboard,
   AttendanceEmployee,
   AttendanceLookupResponse,
   AttendanceSessionSummary,
   AttendanceTeamRow,
 } from "@/types/attendance";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "@react-navigation/native";
@@ -685,87 +691,6 @@ function SecurityCodeModal({
   );
 }
 
-function SelfieCaptureCard({
-  selfieUri,
-  onCapture,
-  onClear,
-  disabled,
-}: {
-  selfieUri: string | null;
-  onCapture: () => void;
-  onClear: () => void;
-  disabled?: boolean;
-}) {
-  if (selfieUri) {
-    return (
-      <View className="mt-4 overflow-hidden rounded-[24px] border border-[#E7DFC4] bg-white">
-        <LinearGradient
-          colors={["#FFF8E8", "#FFFFFF"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ padding: 16 }}
-        >
-          <View className="relative">
-            <Image
-              source={{ uri: selfieUri }}
-              resizeMethod="resize"
-              className="w-full h-44 rounded-[20px]"
-            />
-            <TouchableOpacity
-              onPress={onClear}
-              disabled={disabled}
-              className="absolute top-3 right-3 w-10 h-10 rounded-full items-center justify-center"
-              style={{ backgroundColor: "rgba(47, 42, 34, 0.82)" }}
-            >
-              <Ionicons name="close" size={18} color="#FFFDF8" />
-            </TouchableOpacity>
-          </View>
-
-          <View className="pt-4">
-            <Text className="text-[#151515] font-semibold text-base">
-              Selfie lista para registrar
-            </Text>
-            <Text className="text-[#6B7280] text-sm mt-1 leading-5">
-              Si quieres cambiarla, eliminela con la X. Cuando este bien, toca
-              la accion principal.
-            </Text>
-          </View>
-        </LinearGradient>
-      </View>
-    );
-  }
-
-  return (
-    <TouchableOpacity
-      onPress={onCapture}
-      disabled={disabled}
-      activeOpacity={0.9}
-      className="mt-4 overflow-hidden rounded-[24px] border border-dashed border-[#C9A13B] bg-white"
-    >
-      <LinearGradient
-        colors={["#FFF9E8", "#FFFFFF"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ padding: 20, alignItems: "center" }}
-      >
-        <View className="w-16 h-16 rounded-[22px] bg-[#FFF1C7] items-center justify-center">
-          <MaterialCommunityIcons
-            name="face-recognition"
-            size={34}
-            color="#A67C00"
-          />
-        </View>
-        <Text className="text-[#7A5C00] font-semibold mt-3 text-base">
-          Tomar selfie del registro
-        </Text>
-        <Text className="text-[#8B7355] text-sm mt-2 text-center leading-5">
-          La selfie queda registrada tanto para el ingreso como para la salida.
-        </Text>
-      </LinearGradient>
-    </TouchableOpacity>
-  );
-}
-
 function EmployeeOptionCard({
   employee,
   selected,
@@ -1160,15 +1085,53 @@ export default function AttendanceScreen() {
           if (subidas > 0) loadDashboard();
         })
         .catch(() => undefined);
+
+      // Si Android mato la app mientras la camara estaba abierta, el agente se
+      // queda sin saber que paso con el turno. Aqui se le dice, con nombre y
+      // todo: o el turno ya esta y falta la foto, o no quedo nada.
+      void readPunchIntent()
+        .then(async (intent) => {
+          if (!intent) return;
+          await clearPunchIntent();
+
+          if (intent.kind === "pre-clock-in") {
+            Alert.alert(
+              "El turno no alcanzo a registrarse",
+              `El telefono cerro la app mientras se tomaba la foto de ${intent.employeeName}. Su turno NO quedo iniciado: registralo de nuevo.`,
+            );
+            return;
+          }
+
+          if (intent.kind === "clock-in" && intent.sessionId) {
+            // El turno SI quedo registrado: solo falta la foto.
+            setPendingSelfieSession({
+              sessionId: intent.sessionId,
+              employeeName: intent.employeeName,
+            });
+            return;
+          }
+
+          Alert.alert(
+            "Falta la selfie de la salida",
+            `La salida de ${intent.employeeName} quedo registrada, pero el telefono cerro la app antes de guardar la foto.`,
+          );
+        })
+        .catch(() => undefined);
     }, [loadDashboard, loadEmployees]),
   );
 
   const captureSelfie = async ({
     contextLabel = "registro del turno",
     persistPreview = true,
+    intent,
   }: {
     contextLabel?: string;
     persistPreview?: boolean;
+    /**
+     * Que estabamos haciendo al abrir la camara. Se guarda en el telefono para
+     * poder decirlo si Android mata la app mientras la camara esta al frente.
+     */
+    intent?: Omit<PunchIntent, "savedAt">;
   } = {}) => {
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -1190,6 +1153,8 @@ export default function AttendanceScreen() {
         );
         return null;
       }
+
+      if (intent) await savePunchIntent(intent);
 
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: false,
@@ -1221,6 +1186,9 @@ export default function AttendanceScreen() {
         "No pudimos completar la selfie en este momento. Intenta de nuevo.",
       );
       return null;
+    } finally {
+      // Si llegamos hasta aca, la app sobrevivio a la camara.
+      if (intent) await clearPunchIntent();
     }
   };
 
@@ -1334,6 +1302,7 @@ export default function AttendanceScreen() {
     const selfie = await captureSelfie({
       contextLabel: "inicio de turno",
       persistPreview: false,
+      intent: { kind: "clock-in", employeeName, sessionId },
     });
 
     if (!selfie) return;
@@ -1392,6 +1361,11 @@ export default function AttendanceScreen() {
           ? await captureSelfie({
               contextLabel: "inicio de turno",
               persistPreview: false,
+              intent: {
+                kind: "clock-in",
+                employeeName,
+                sessionId: session.sessionId,
+              },
             })
           : null);
 
@@ -1550,6 +1524,11 @@ export default function AttendanceScreen() {
                 ? await captureSelfie({
                     contextLabel: "final de turno",
                     persistPreview: false,
+                    intent: {
+                      kind: "clock-out",
+                      employeeName: employee.name,
+                      sessionId: session.sessionId,
+                    },
                   })
                 : null);
 
@@ -2145,14 +2124,22 @@ export default function AttendanceScreen() {
                 {!currentSession && (
                   <View className="mt-4">
                     {SELFIE_REQUIRED ? (
-                      <SelfieCaptureCard
-                        selfieUri={selfieUri}
-                        onCapture={() => {
-                          void captureSelfie();
-                        }}
-                        onClear={() => setSelfieUri(null)}
-                        disabled={submitting}
-                      />
+                      <View className="border border-[#E7DFC4] rounded-2xl bg-[#FFFBEA] px-4 py-3 flex-row items-start">
+                        <Ionicons
+                          name="camera-outline"
+                          size={20}
+                          color="#A67C00"
+                          style={{ marginTop: 1, marginRight: 10 }}
+                        />
+                        <Text className="flex-1 text-[#5A5446] leading-5">
+                          La camara se abre{" "}
+                          <Text className="font-semibold">
+                            despues de registrar el ingreso
+                          </Text>
+                          . Asi, si el telefono falla con la foto, el turno ya
+                          quedo guardado.
+                        </Text>
+                      </View>
                     ) : (
                       <View className="border border-[#D6CBA3] rounded-2xl bg-[#FFFBEA] p-4">
                         <Text className="text-[#7A5C00] font-semibold text-center">
