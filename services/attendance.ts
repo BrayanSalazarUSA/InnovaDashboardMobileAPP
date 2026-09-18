@@ -120,16 +120,23 @@ export const AttendanceApi = {
 
     try {
       const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-        await fetch(buildUrl("attendance/clock-in-fast"), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
+        await fetchWithRetry(
+          buildUrl("attendance/clock-in-fast"),
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              code: code.trim(),
+              securityCode: securityCode?.trim() || null,
+            }),
           },
-          body: JSON.stringify({
-            code: code.trim(),
-            securityCode: securityCode?.trim() || null,
-          }),
-        }),
+          // Iniciar turno es lo unico que no puede fallar. El servidor devuelve
+          // el turno ya abierto si la peticion llega dos veces, asi que
+          // reintentar es seguro y evita perder el registro por un parpadeo.
+          { retries: 3, retryDelayMs: 600, retryUnsafeMethods: true },
+        ),
       );
 
       session = result.data;
@@ -160,10 +167,15 @@ export const AttendanceApi = {
     appendSelfieOrThrow(formData, selfieUri, "clock-in");
 
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(buildUrl(`attendance/sessions/${sessionId}/clock-in-selfie`), {
-        method: "POST",
-        body: formData,
-      }),
+      await fetchWithRetry(
+        buildUrl(`attendance/sessions/${sessionId}/clock-in-selfie`),
+        {
+          method: "POST",
+          body: formData,
+        },
+        // Subir la selfie dos veces solo reemplaza el archivo del mismo turno.
+        { retries: 3, retryDelayMs: 900, retryUnsafeMethods: true },
+      ),
     );
 
     return result.data;
@@ -246,10 +258,14 @@ export const AttendanceApi = {
     appendSelfieOrThrow(formData, selfieUri, "clock-out");
 
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(buildUrl(`attendance/sessions/${sessionId}/clock-out-selfie`), {
-        method: "POST",
-        body: formData,
-      }),
+      await fetchWithRetry(
+        buildUrl(`attendance/sessions/${sessionId}/clock-out-selfie`),
+        {
+          method: "POST",
+          body: formData,
+        },
+        { retries: 3, retryDelayMs: 900, retryUnsafeMethods: true },
+      ),
     );
 
     return result.data;

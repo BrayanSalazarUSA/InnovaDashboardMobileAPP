@@ -1,5 +1,9 @@
 import { AttendanceApi } from "@/services/attendance";
 import {
+  flushPendingSelfies,
+  rememberPendingSelfie,
+} from "@/services/pendingSelfies";
+import {
   AttendanceDashboard,
   AttendanceEmployee,
   AttendanceLookupResponse,
@@ -1148,6 +1152,14 @@ export default function AttendanceScreen() {
     useCallback(() => {
       loadDashboard();
       loadEmployees();
+
+      // Las selfies que quedaron pendientes por falta de señal se suben solas
+      // al volver a esta pantalla. El agente no tiene que acordarse de nada.
+      void flushPendingSelfies()
+        .then((subidas) => {
+          if (subidas > 0) loadDashboard();
+        })
+        .catch(() => undefined);
     }, [loadDashboard, loadEmployees]),
   );
 
@@ -1396,12 +1408,22 @@ export default function AttendanceScreen() {
           selfieForAction,
         )
           .then(() => true)
-          .catch((uploadError) => {
+          .catch(async (uploadError) => {
             recordDiagnostic({
               source: "attendance.clockInSelfieUpload",
               message: `El ingreso de ${employeeName} quedo registrado, pero fallo la subida de la selfie.`,
               error: uploadError,
             });
+
+            // La foto no se tira: queda guardada y se reintenta sola la
+            // proxima vez que la app se abra con señal.
+            await rememberPendingSelfie({
+              sessionId: session.sessionId,
+              uri: selfieForAction,
+              employeeName,
+              kind: "clock-in",
+            });
+
             return false;
           });
       }
