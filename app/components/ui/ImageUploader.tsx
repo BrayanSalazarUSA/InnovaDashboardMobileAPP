@@ -12,6 +12,7 @@ import React from "react";
 import {
   Alert,
   Dimensions,
+  Linking,
   Image,
   Text,
   TouchableOpacity,
@@ -55,10 +56,28 @@ export default function ImageUploader({
      📸 GALERÍA DEL CELULAR
   ========================== */
   const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    // Android 14 ofrece "Seleccionar fotos y videos" ademas de "Permitir todo",
+    // y en ese caso devuelve accessPrivileges "limited", no "granted". Tratarlo
+    // como denegado dejaba la galeria sin abrir: el agente daba permiso y la
+    // app igual no hacia nada. Con acceso parcial se abre igual, el sistema
+    // solo muestra las fotos que el usuario eligio compartir.
+    const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const puedeAbrir =
+      permiso.granted || permiso.accessPrivileges === "limited";
 
-    if (status !== "granted") {
-      Alert.alert("Permiso requerido");
+    if (!puedeAbrir) {
+      Alert.alert(
+        "Sin acceso a las fotos",
+        permiso.canAskAgain
+          ? "Toca Permitir cuando Android lo pregunte para poder adjuntar evidencias."
+          : "El acceso a las fotos esta bloqueado. Abre los ajustes de la app y activalo.",
+        permiso.canAskAgain
+          ? [{ text: "Entendido" }]
+          : [
+              { text: "Cancelar", style: "cancel" },
+              { text: "Abrir ajustes", onPress: () => Linking.openSettings() },
+            ],
+      );
       return;
     }
 

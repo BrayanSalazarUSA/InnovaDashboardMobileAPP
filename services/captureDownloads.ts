@@ -32,8 +32,13 @@ async function downloadToCache(capture: PcCapture): Promise<string> {
 export async function saveCapturesToGallery(
   captures: PcCapture[],
 ): Promise<{ saved: number; failed: number }> {
+  // Android 14 puede conceder acceso parcial ("Seleccionar fotos"): sirve
+  // igual para guardar, asi que no se trata como denegado.
   const permission = await MediaLibrary.requestPermissionsAsync(true);
-  if (!permission.granted) {
+  const puedeGuardar =
+    permission.granted || permission.accessPrivileges === "limited";
+
+  if (!puedeGuardar) {
     throw new Error(
       "Se necesita permiso para guardar en la galería. Actívalo en los ajustes del teléfono.",
     );
