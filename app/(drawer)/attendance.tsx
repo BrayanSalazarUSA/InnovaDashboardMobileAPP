@@ -983,6 +983,12 @@ export default function AttendanceScreen() {
   const [successModal, setSuccessModal] = useState<SuccessModalState | null>(
     null,
   );
+  /** Turno registrado al que le falta la selfie: se puede reintentar. */
+  const [pendingSelfieSession, setPendingSelfieSession] = useState<{
+    sessionId: number;
+    employeeName: string;
+  } | null>(null);
+  const [retryingSelfie, setRetryingSelfie] = useState(false);
   const [securityPrompt, setSecurityPrompt] = useState<SecurityPromptState>(
     EMPTY_SECURITY_PROMPT,
   );
@@ -1304,6 +1310,46 @@ export default function AttendanceScreen() {
     }
   };
 
+  /**
+   * Vuelve a intentar la selfie de un turno que ya quedo registrado. El turno
+   * no se toca: solo se le adjunta la foto que falto.
+   */
+  const retryPendingSelfie = async () => {
+    if (!pendingSelfieSession) return;
+
+    const { sessionId, employeeName } = pendingSelfieSession;
+
+    const selfie = await captureSelfie({
+      contextLabel: "inicio de turno",
+      persistPreview: false,
+    });
+
+    if (!selfie) return;
+
+    setRetryingSelfie(true);
+    try {
+      await AttendanceApi.uploadClockInSelfie(sessionId, selfie);
+      setPendingSelfieSession(null);
+      await loadDashboard();
+      await showSuccessFeedback(
+        "Selfie guardada",
+        `El turno de ${employeeName} quedo completo.`,
+      );
+    } catch (error) {
+      recordDiagnostic({
+        source: "attendance.retryClockInSelfie",
+        message: `No se pudo subir la selfie del turno ${sessionId}.`,
+        error,
+      });
+      Alert.alert(
+        "No se pudo subir la selfie",
+        "El turno sigue registrado. Intenta de nuevo cuando tengas mejor senal.",
+      );
+    } finally {
+      setRetryingSelfie(false);
+    }
+  };
+
   const handleClockIn = async () => {
     if (!selectedEmployee) {
       Alert.alert("Empleado requerido", "Primero selecciona una persona.");
@@ -1337,21 +1383,37 @@ export default function AttendanceScreen() {
             })
           : null);
 
+      // El turno ya quedo guardado en este punto. La selfie es aparte, y puede
+      // faltar por dos motivos: el agente cancelo la camara, o la subida fallo.
+      // Antes los dos casos terminaban en "Ingreso registrado correctamente" y
+      // el turno quedaba sin la selfie que exige la politica, sin que nadie se
+      // enterara hasta revisar la base de datos.
+      let selfieGuardada = false;
+
       if (selfieForAction) {
-        await AttendanceApi.uploadClockInSelfie(
+        selfieGuardada = await AttendanceApi.uploadClockInSelfie(
           session.sessionId,
           selfieForAction,
-        ).catch((uploadError) => {
-          recordDiagnostic({
-            source: "attendance.clockInSelfieUpload",
-            message: `El ingreso de ${employeeName} quedo registrado, pero fallo la subida de la selfie.`,
-            error: uploadError,
+        )
+          .then(() => true)
+          .catch((uploadError) => {
+            recordDiagnostic({
+              source: "attendance.clockInSelfieUpload",
+              message: `El ingreso de ${employeeName} quedo registrado, pero fallo la subida de la selfie.`,
+              error: uploadError,
+            });
+            return false;
           });
-        });
       }
 
       clearPunchState();
       await loadDashboard();
+
+      if (SELFIE_REQUIRED && !selfieGuardada) {
+        setPendingSelfieSession({ sessionId: session.sessionId, employeeName });
+        return;
+      }
+
       await showSuccessFeedback(
         "Ingreso registrado",
         `${employeeName} ya quedo en turno correctamente.`,
@@ -2191,6 +2253,54 @@ export default function AttendanceScreen() {
           void closeSuccessFeedback();
         }}
       />
+
+      {/*
+        El turno quedo guardado pero sin selfie. Se dice tal cual, con el
+        reintento a mano: decir "registrado correctamente" y callar que falta la
+        selfie deja al agente creyendo que todo esta bien y a la empresa sin el
+        respaldo que exige.
+      */}
+      <Modal
+        visible={Boolean(pendingSelfieSession)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingSelfieSession(null)}
+      >
+        <View className="flex-1 bg-black/60 items-center justify-center px-8">
+          <View className="w-full bg-white rounded-3xl p-6">
+            <View className="items-center">
+              <Ionicons name="camera-outline" size={40} color="#C9A13B" />
+              <Text className="text-lg font-bold text-[#6B5200] mt-3 text-center">
+                Turno registrado, falta la selfie
+              </Text>
+              <Text className="text-sm text-gray-600 mt-2 text-center">
+                {pendingSelfieSession?.employeeName} ya quedo en turno a la hora
+                correcta. Solo falta la foto del registro.
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => void retryPendingSelfie()}
+              disabled={retryingSelfie}
+              activeOpacity={0.9}
+              className="bg-[#A67C00] rounded-2xl py-4 items-center mt-5"
+              style={{ opacity: retryingSelfie ? 0.6 : 1 }}
+            >
+              <Text className="text-white font-semibold text-base">
+                {retryingSelfie ? "Subiendo..." : "Tomar la selfie ahora"}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setPendingSelfieSession(null)}
+              disabled={retryingSelfie}
+              className="py-3 items-center mt-1"
+            >
+              <Text className="text-[#8A7433] text-sm">Mas tarde</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       <SecurityCodeModal
         visible={securityPrompt.visible}
         employeeName={securityPrompt.employeeName}
