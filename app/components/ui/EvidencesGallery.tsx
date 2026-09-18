@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import React, { useEffect, useState } from "react";
-import { Image, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import MediaViewer from "./MediaViewer";
 
 export default function EvidencesGallery({ report, BUCKET_URL }: any) {
@@ -71,6 +71,10 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
 
   return (
     <View className="mt-3">
+      <Text className="text-[#6A5F3B] text-xs uppercase font-semibold tracking-wide mb-2">
+        Evidencias{evidences.length > 0 ? ` (${evidences.length})` : ""}
+      </Text>
+
       {/* Miniaturas */}
       <View className="flex-row flex-wrap justify-between">
         {evidences.length > 0 ? (
@@ -116,14 +120,20 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                     </View>
                   </View>
                 ) : (
-                  <ExpoImage
-                    key={`${uri}-${i}`}
-                    source={{ uri }}
-                    className="w-full aspect-square rounded-xl border border-[#EDE8D3]"
-                    contentFit="cover"
-                    cachePolicy="memory-disk"
-                    recyclingKey={uri}
-                  />
+                  // El tamano va en el View, no en el ExpoImage: expo-image no
+                  // entiende className (NativeWind no lo mapea), y sin ancho ni
+                  // alto la foto se dibujaba de 0 px, o sea invisible. Asi
+                  // desaparecieron las fotos del detalle en la v3.2.4.
+                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] bg-[#F4F1E6] overflow-hidden">
+                    <ExpoImage
+                      key={`${uri}-${i}`}
+                      source={{ uri }}
+                      style={{ width: "100%", height: "100%" }}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                      recyclingKey={uri}
+                    />
+                  </View>
                 )}
               </TouchableOpacity>
             );
