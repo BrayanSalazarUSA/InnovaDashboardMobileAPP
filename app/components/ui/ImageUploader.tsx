@@ -10,10 +10,10 @@ import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import React from "react";
 import {
+  ActivityIndicator,
   Alert,
   Dimensions,
   Linking,
-  Image,
   Text,
   TouchableOpacity,
   View,
@@ -45,6 +45,7 @@ export default function ImageUploader({
   setPcCaptures,
 }: Props) {
   const [pcPickerVisible, setPcPickerVisible] = React.useState(false);
+  const [openingGallery, setOpeningGallery] = React.useState(false);
   const [viewing, setViewing] = React.useState<PcCapture | null>(null);
 
   const pcEnabled = Boolean(pcCaptures && setPcCaptures);
@@ -55,49 +56,67 @@ export default function ImageUploader({
   /* =========================
      📸 GALERÍA DEL CELULAR
   ========================== */
-  const pickImage = async () => {
-    // Android 14 ofrece "Seleccionar fotos y videos" ademas de "Permitir todo",
-    // y en ese caso devuelve accessPrivileges "limited", no "granted". Tratarlo
-    // como denegado dejaba la galeria sin abrir: el agente daba permiso y la
-    // app igual no hacia nada. Con acceso parcial se abre igual, el sistema
-    // solo muestra las fotos que el usuario eligio compartir.
-    const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    const puedeAbrir =
-      permiso.granted || permiso.accessPrivileges === "limited";
-
-    if (!puedeAbrir) {
-      Alert.alert(
-        "Sin acceso a las fotos",
-        permiso.canAskAgain
-          ? "Toca Permitir cuando Android lo pregunte para poder adjuntar evidencias."
-          : "El acceso a las fotos esta bloqueado. Abre los ajustes de la app y activalo.",
-        permiso.canAskAgain
-          ? [{ text: "Entendido" }]
-          : [
-              { text: "Cancelar", style: "cancel" },
-              { text: "Abrir ajustes", onPress: () => Linking.openSettings() },
-            ],
-      );
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
+  const abrirGaleria = () =>
+    ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
-      selectionLimit: maxImages - totalEvidences,
+      selectionLimit: Math.max(1, maxImages - totalEvidences),
       quality: 0.8,
     });
 
-    if (!result.canceled) {
-      const newImages: ReportImage[] = result.assets.map((a) => ({
-        uri: a.uri,
-        type: a.mimeType || "image/jpeg",
-        name: a.fileName || `evidence_${Date.now()}.jpg`,
-        file: a.file,
-        isRemote: false,
-      }));
+  const pickImage = async () => {
+    if (openingGallery) return;
+    setOpeningGallery(true);
 
-      setImages((prev) => [...prev, ...newImages]);
+    try {
+      let result;
+
+      try {
+        // Android abre su propio selector de fotos, que NO necesita permiso.
+        // Antes se pedia el permiso de la galeria primero y eso agregaba un
+        // dialogo y varios segundos de espera cada vez.
+        result = await abrirGaleria();
+      } catch {
+        // Celulares viejos sin ese selector: ahi si hace falta el permiso.
+        const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        const puedeAbrir =
+          permiso.granted || permiso.accessPrivileges === "limited";
+
+        if (!puedeAbrir) {
+          Alert.alert(
+            "Sin acceso a las fotos",
+            permiso.canAskAgain
+              ? "Toca Permitir cuando Android lo pregunte para poder adjuntar evidencias."
+              : "El acceso a las fotos esta bloqueado. Abre los ajustes de la app y activalo.",
+            permiso.canAskAgain
+              ? [{ text: "Entendido" }]
+              : [
+                  { text: "Cancelar", style: "cancel" },
+                  {
+                    text: "Abrir ajustes",
+                    onPress: () => Linking.openSettings(),
+                  },
+                ],
+          );
+          return;
+        }
+
+        result = await abrirGaleria();
+      }
+
+      if (!result.canceled) {
+        const newImages: ReportImage[] = result.assets.map((a) => ({
+          uri: a.uri,
+          type: a.mimeType || "image/jpeg",
+          name: a.fileName || `evidence_${Date.now()}.jpg`,
+          file: a.file,
+          isRemote: false,
+        }));
+
+        setImages((prev) => [...prev, ...newImages]);
+      }
+    } finally {
+      setOpeningGallery(false);
     }
   };
 
@@ -142,17 +161,21 @@ export default function ImageUploader({
         <View className="flex-row" style={{ gap: 10 }}>
           <TouchableOpacity
             onPress={pickImage}
-            disabled={limitReached}
-            style={{ flex: 1, opacity: limitReached ? 0.5 : 1 }}
+            disabled={limitReached || openingGallery}
+            style={{ flex: 1, opacity: limitReached || openingGallery ? 0.5 : 1 }}
             className="border-2 border-dashed border-[#C9A13B] rounded-2xl bg-[#fffbe6] px-3 py-5 items-center"
           >
-            <MaterialCommunityIcons
-              name="camera-plus-outline"
-              size={28}
-              color="#A67C00"
-            />
+            {openingGallery ? (
+              <ActivityIndicator color="#A67C00" size={28} />
+            ) : (
+              <MaterialCommunityIcons
+                name="camera-plus-outline"
+                size={28}
+                color="#A67C00"
+              />
+            )}
             <Text className="text-[#A67C00] font-semibold mt-2 text-center text-[13px]">
-              Galería del celular
+              {openingGallery ? "Abriendo…" : "Galería del celular"}
             </Text>
           </TouchableOpacity>
 
@@ -174,16 +197,24 @@ export default function ImageUploader({
       ) : (
         <TouchableOpacity
           onPress={pickImage}
-          disabled={limitReached}
+          disabled={limitReached || openingGallery}
           className="border-2 border-dashed border-[#C9A13B] rounded-2xl bg-[#fffbe6] p-6 items-center"
         >
-          <MaterialCommunityIcons
-            name="camera-plus-outline"
-            size={32}
-            color="#A67C00"
-          />
+          {openingGallery ? (
+            <ActivityIndicator color="#A67C00" size={32} />
+          ) : (
+            <MaterialCommunityIcons
+              name="camera-plus-outline"
+              size={32}
+              color="#A67C00"
+            />
+          )}
           <Text className="text-[#A67C00] font-semibold mt-2">
-            {limitReached ? "Límite alcanzado" : "Seleccionar imágenes"}
+            {openingGallery
+              ? "Abriendo…"
+              : limitReached
+                ? "Límite alcanzado"
+                : "Seleccionar imágenes"}
           </Text>
         </TouchableOpacity>
       )}
