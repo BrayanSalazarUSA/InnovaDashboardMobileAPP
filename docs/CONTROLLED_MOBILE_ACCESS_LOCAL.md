@@ -70,6 +70,7 @@ Para recrear las cuentas locales y repetir las pruebas, desde el backend:
 java --class-path "$(cat /private/tmp/innova-backend-classpath)" scripts/InnovaLocalSeed.java
 python3 scripts/controlled_access_smoke.py
 python3 scripts/controlled_media_smoke.py
+node scripts/controlled_stomp_smoke.mjs
 ```
 
 El script de siembra exige específicamente `jdbc:mysql://localhost:3306/db_innova?...`. Las pruebas HTTP tienen localhost fijo. Ejecutar primero la prueba de acceso, que configura el mínimo del monitor ficticio en una foto.
