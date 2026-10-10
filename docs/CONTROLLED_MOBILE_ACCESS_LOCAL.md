@@ -19,7 +19,7 @@ El backup de MySQL lo realizó el propietario. Solo se modificó `db_innova` en 
 1. El operador instala, escribe el nombre indicado y solicita autorización.
 2. La app conserva su credencial antes de enviar la solicitud. Un reintento utiliza la misma instalación.
 3. El administrador autoriza desde **Control de celulares**. Puede crear una mesa oficial o elegir una existente.
-4. Si elige una mesa existente, se reemplaza su instalación activa: la anterior pierde acceso y sus sesiones se revocan. La identidad de la mesa se conserva para los protocolos.
+4. Si elige una mesa existente, se reemplaza su instalación activa: la anterior pierde acceso y sus sesiones se revocan. La identidad de la mesa se conserva para los protocolos. Sus destinatarios se obtienen de las mesas oficiales activas, independientemente del usuario de turno; ya no dependen del antiguo usuario compartido con ID 12.
 5. El operador entra con su usuario de turno. La sesión pertenece a esa instalación; no se acepta un usuario o rol escrito arbitrariamente en las cabeceras.
 6. El administrador puede bloquear el equipo y configurar mínimos de fotos, videos y total por persona. La regla individual tiene prioridad sobre la del rol y se valida también al enviar al servidor.
 
@@ -77,7 +77,7 @@ El script de siembra exige específicamente `jdbc:mysql://localhost:3306/db_inno
 
 ## Validación realizada
 
-- Backend: 55 pruebas seleccionadas, cero fallos y cero errores. Cubren autorización, credencial incorrecta, sesión vinculada, suplantación de usuario/rol, permisos administrativos, reemplazo, versión desactualizada, bloqueo y compatibilidad con la función desactivada.
+- Backend: 57 pruebas seleccionadas, cero fallos y cero errores. Cubren autorización, credencial incorrecta, sesión vinculada, suplantación de usuario/rol, permisos administrativos, reemplazo, versión desactualizada, bloqueo y compatibilidad con la función desactivada.
 - HTTP/MySQL real local: aprobación y reintento sin duplicar equipo, regla individual, rechazo de cambios obsoletos, revocación de la instalación anterior y conservación de identidad.
 - Archivos: subida local, lectura autenticada de foto/miniatura, rechazo sin sesión y creación de reporte con captura vinculada; repetir la clave no crea un segundo reporte.
 - App: pruebas de aislamiento de credenciales, identidad persistente tras respuesta perdida, reglas de evidencias y conservación de borradores.
