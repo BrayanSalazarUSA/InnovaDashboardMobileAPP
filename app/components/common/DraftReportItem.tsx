@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { LocalDraftReport } from "@/types/LocalDraftReport";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import React from "react";
@@ -28,23 +29,24 @@ function formatEdited(value: string | undefined) {
 }
 
 export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
+  const { themeColor } = useAppTheme();
   return (
     <TouchableOpacity
       onPress={onOpen}
       activeOpacity={0.9}
-      className="bg-white border border-[#E4D8B4] rounded-2xl p-4 mb-3 shadow-sm"
+      className="bg-white dark:bg-[#152238] border border-[#E4D8B4] dark:border-[#637A95] rounded-2xl p-4 mb-3 shadow-sm"
     >
       {/* =======================
           HEADER
       ======================= */}
       <View className="flex-row justify-between items-start">
         <View className="flex-1 pr-2">
-          <Text className="text-xs uppercase tracking-wide text-[#6A5F3B] font-semibold">
+          <Text className="text-xs uppercase tracking-wide text-[#6A5F3B] dark:text-[#AAB9CD] font-semibold">
             {draft.propertyName || "Propiedad no seleccionada"}
           </Text>
 
           <Text
-            className="text-lg font-semibold text-gray-900 mt-1"
+            className="text-lg font-semibold text-gray-900 dark:text-[#E8EDF5] mt-1"
             numberOfLines={2}
           >
             {draft.incidentLabel || "Incidente sin definir"}
@@ -69,7 +71,7 @@ export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
           }}
           hitSlop={10}
         >
-          <Ionicons name="trash-outline" size={20} color="#C62828" />
+          <Ionicons name="trash-outline" size={20} color={themeColor("#C62828")} />
         </TouchableOpacity>
       </View>
 
@@ -77,21 +79,21 @@ export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
           BADGES
       ======================= */}
       <View className="flex-row items-center gap-3 mt-3">
-        <View className="flex-row items-center bg-[#FFF3E0] px-3 py-1 rounded-full">
+        <View className="flex-row items-center bg-[#FFF3E0] dark:bg-[#1C2D43] px-3 py-1 rounded-full">
           <MaterialCommunityIcons
             name="file-document-edit-outline"
             size={14}
-            color="#A67C00"
+            color={themeColor("#A67C00")}
           />
-          <Text className="text-xs text-[#A67C00] ml-1 font-semibold">
+          <Text className="text-xs text-[#A67C00] dark:text-[#E0B035] ml-1 font-semibold">
             Borrador
           </Text>
         </View>
 
         {Boolean(draft.isHighPriority) && (
-          <View className="flex-row items-center bg-[#FDECEA] px-3 py-1 rounded-full">
-            <Ionicons name="alert-circle" size={14} color="#D32F2F" />
-            <Text className="text-xs text-[#D32F2F] ml-1 font-semibold">
+          <View className="flex-row items-center bg-[#FDECEA] dark:bg-[#0C1422] px-3 py-1 rounded-full">
+            <Ionicons name="alert-circle" size={14} color={themeColor("#D32F2F")} />
+            <Text className="text-xs text-[#D32F2F] dark:text-[#FFA7A7] ml-1 font-semibold">
               Prioridad Alta
             </Text>
           </View>
@@ -105,24 +107,26 @@ export default function DraftReportItem({ draft, onOpen, onDelete }: Props) {
         <MaterialCommunityIcons
           name="account-outline"
           size={18}
-          color="#6A5F3B"
+          color={themeColor("#6A5F3B")}
         />
-        <Text className="text-sm text-gray-700 ml-2" numberOfLines={1}>
+        <Text className="text-sm text-gray-700 dark:text-[#E8EDF5] ml-2" numberOfLines={1}>
           {draft.monitorName || "Monitor no asignado"}
         </Text>
       </View>
 
+      <Text className="text-xs text-[#514A3B] dark:text-[#AAB9CD] mt-2">Iniciado por {draft.ownerUserName || "Sin registro"}{draft.lastEditedByUserName ? ` · Continuado por ${draft.lastEditedByUserName}` : ""}</Text>
+      {draft.submittedReportId ? <Text className="text-xs text-[#8A1C13] dark:text-[#FFA7A7] mt-2">Reporte #{draft.submittedReportId} creado; pendiente de completar el envío.</Text> : null}
       {/* =======================
           DESCRIPTION
       ======================= */}
-      <Text className="text-gray-600 text-sm mt-2" numberOfLines={2}>
+      <Text className="text-gray-600 dark:text-[#AAB9CD] text-sm mt-2" numberOfLines={2}>
         {draft.description || "Sin descripción aún"}
       </Text>
 
       {/* =======================
           FOOTER
       ======================= */}
-      <Text className="text-xs text-gray-400 mt-3">
+      <Text className="text-xs text-gray-400 dark:text-[#AAB9CD] mt-3">
         Última edición: {formatEdited(draft.updatedAt)}
       </Text>
     </TouchableOpacity>

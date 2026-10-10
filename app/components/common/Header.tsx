@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View } from "react-native";
 
@@ -14,10 +15,11 @@ export default function Header({
   onClear,
   icon = "menu-outline",
 }: Props) {
+  const { themeColor } = useAppTheme();
   return (
     <View
       style={{ padding: 6 }}
-      className="bg-[#F9F7F1] border-b border-[#E4D8B4] shadow-sm px-4 flex-row items-center justify-between"
+      className="bg-[#F9F7F1] dark:bg-[#0C1422] border-b border-[#E4D8B4] dark:border-[#637A95] shadow-sm px-4 flex-row items-center justify-between"
     >
       {/* Botón atrás */}
       {onBack ? (
@@ -25,14 +27,14 @@ export default function Header({
           onPress={onBack}
           className="p-2 rounded-full active:opacity-80"
         >
-          <Ionicons name="chevron-back" size={24} color="#A67C00" />
+          <Ionicons name="chevron-back" size={24} color={themeColor("#A67C00")} />
         </TouchableOpacity>
       ) : (
         <View className="w-8" />
       )}
 
       {/* Título */}
-      <Text className="text-[#070c14] font-semibold text-lg flex-1 text-center">
+      <Text className="text-[#070c14] dark:text-[#E8EDF5] font-semibold text-lg flex-1 text-center">
         {title}
       </Text>
 
@@ -46,7 +48,7 @@ export default function Header({
             <Ionicons
               name="refresh-outline" // 🧹 limpiar
               size={20}
-              color="green"
+              color={themeColor("green")}
             />
           </TouchableOpacity>
         )}

@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import type { ErrorBoundaryProps } from "expo-router";
 import React, { useEffect } from "react";
@@ -16,6 +17,7 @@ import { recordDiagnostic } from "@/utils/diagnostics";
  * el agente vuelve al menu en vez de quedarse sin app.
  */
 export default function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const { themeColor } = useAppTheme();
   useEffect(() => {
     recordDiagnostic({
       level: "error",
@@ -26,22 +28,22 @@ export default function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps
   }, [error]);
 
   return (
-    <View className="flex-1 bg-[#F9F7F1] px-6 pt-16">
+    <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] px-6 pt-16">
       <View className="items-center">
-        <Ionicons name="warning-outline" size={44} color="#C9A13B" />
-        <Text className="text-lg font-bold text-[#6B5200] mt-3 text-center">
+        <Ionicons name="warning-outline" size={44} color={themeColor("#C9A13B")} />
+        <Text className="text-lg font-bold text-[#6B5200] dark:text-[#E0B035] mt-3 text-center">
           Esta pantalla no se pudo abrir
         </Text>
-        <Text className="text-sm text-[#8A7433] mt-2 text-center">
+        <Text className="text-sm text-[#8A7433] dark:text-[#AAB9CD] mt-2 text-center">
           El resto de la app sigue funcionando. Ya quedo anotado en Diagnostico.
         </Text>
       </View>
 
       <ScrollView
-        className="mt-5 max-h-48 bg-white rounded-2xl border border-[#E4D8B4] p-3"
+        className="mt-5 max-h-48 bg-white dark:bg-[#152238] rounded-2xl border border-[#E4D8B4] dark:border-[#637A95] p-3"
         contentContainerStyle={{ paddingBottom: 4 }}
       >
-        <Text selectable className="text-xs text-gray-600">
+        <Text selectable className="text-xs text-gray-600 dark:text-[#AAB9CD]">
           {error?.message || "Sin detalle"}
         </Text>
       </ScrollView>
@@ -51,7 +53,7 @@ export default function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps
         activeOpacity={0.9}
         className="flex-row items-center justify-center bg-[#A67C00] py-4 rounded-2xl mt-5"
       >
-        <Ionicons name="refresh" size={20} color="#fff" />
+        <Ionicons name="refresh" size={20} color={themeColor("#fff")} />
         <Text className="text-white font-semibold text-base ml-2">
           Reintentar
         </Text>

@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -22,9 +23,9 @@ import { ProtocolExecutionResponse, ProtocolsApi } from "@/services/protocols";
 import "../../global.css";
 import { getDeviceIdentityAsync } from "../../utils/deviceIdentity";
 import { recordDiagnostic } from "../../utils/diagnostics";
-import { MONITOR_ROLE, MONITOR_USER_ID } from "../../utils/monitorIdentity";
 import { getStoredExpoPushTokenAsync } from "../../utils/pushNotifications";
 import AppVersionFooter from "../_components/AppVersionFooter";
+import { useAuth } from "../_providers/AuthProvider";
 import ProtocolReminderModal from "../components/ui/ProtocolReminderModal";
 
 function formatDateTime(value?: string) {
@@ -264,7 +265,7 @@ const TimelineRow = React.memo(function TimelineRow({
     <TouchableOpacity
       onPress={() => onPress(item)}
       activeOpacity={0.88}
-      className="mb-3 flex-row overflow-hidden rounded-[22px] bg-white"
+      className="mb-3 flex-row overflow-hidden rounded-[22px] bg-white dark:bg-[#152238]"
       style={{
         borderWidth: 1,
         borderColor: statusMeta.border,
@@ -297,12 +298,12 @@ const TimelineRow = React.memo(function TimelineRow({
         <View className="flex-row items-start justify-between gap-3">
           <View className="flex-1 min-w-0 pr-1">
             <Text
-              className="text-[15px] font-bold leading-5 text-[#0F172A]"
+              className="text-[15px] font-bold leading-5 text-[#0F172A] dark:text-[#E8EDF5]"
               numberOfLines={3}
             >
               {item.protocolTitle || "Protocolo"}
             </Text>
-            <Text className="mt-1 text-sm text-[#475569]" numberOfLines={1}>
+            <Text className="mt-1 text-sm text-[#475569] dark:text-[#7CC4FF]" numberOfLines={1}>
               {helperLabel}
             </Text>
           </View>
@@ -322,7 +323,9 @@ const TimelineRow = React.memo(function TimelineRow({
 });
 
 export default function ProtocolsScreen() {
+  const { themeStyle, themeColor } = useAppTheme();
   const router = useRouter();
+  const { user } = useAuth();
   const params = useLocalSearchParams<{
     openProtocolModal?: string | string[];
     protocolTitle?: string | string[];
@@ -401,9 +404,11 @@ export default function ProtocolsScreen() {
       const identity = await getDeviceIdentityAsync();
       const currentExpoPushToken = await getStoredExpoPushTokenAsync();
 
+      if (!user) return;
+
       const all = await ProtocolsApi.recentResponses(168, {
-        userId: MONITOR_USER_ID,
-        role: MONITOR_ROLE,
+        userId: user.id,
+        role: user.roleName,
         deviceId: identity.deviceId,
         expoPushToken: currentExpoPushToken,
         deviceName: identity.deviceName,
@@ -424,7 +429,7 @@ export default function ProtocolsScreen() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [user]);
 
   const loadMonitors = useCallback(async () => {
     try {
@@ -590,6 +595,11 @@ export default function ProtocolsScreen() {
       if (!reminderProtocol) {
         throw new Error("No hay un protocolo activo para guardar.");
       }
+      if (!user) {
+        throw new Error("La sesión terminó. Inicia sesión nuevamente.");
+      }
+
+      const responderName = user.name || respondedBy;
 
       const executionId = Number(reminderProtocol.id);
       if (Number.isNaN(executionId)) {
@@ -605,18 +615,18 @@ export default function ProtocolsScreen() {
           {
             responseValue: answer === "sí" ? "YES" : "NO",
             responseNote: note,
-            responderName: respondedBy,
+            responderName,
             deviceId: identity.deviceId ?? undefined,
             expoPushToken: expoPushToken ?? undefined,
             deviceName: identity.deviceName ?? undefined,
           },
-          { userId: MONITOR_USER_ID, role: MONITOR_ROLE },
+          { userId: user.id, role: user.roleName },
         );
 
         setResponseDisplayOverrides((current) => ({
           ...current,
           [executionId]: {
-            respondedByName: respondedBy,
+            respondedByName: responderName,
             respondedByDeviceId: identity.deviceId ?? undefined,
             respondedByDeviceName: identity.deviceName ?? undefined,
           },
@@ -632,7 +642,7 @@ export default function ProtocolsScreen() {
                   status: "ANSWERED",
                   responseValue: answer === "sí" ? "YES" : "NO",
                   responseNote: note,
-                  respondedByName: respondedBy,
+                  respondedByName: responderName,
                   respondedByDeviceId:
                     identity.deviceId ?? item.respondedByDeviceId,
                   respondedByDeviceName:
@@ -649,7 +659,7 @@ export default function ProtocolsScreen() {
                 status: "ANSWERED",
                 responseValue: answer === "sí" ? "YES" : "NO",
                 responseNote: note,
-                respondedByName: respondedBy,
+                respondedByName: responderName,
                 respondedByDeviceId:
                   identity.deviceId ?? current.respondedByDeviceId,
                 respondedByDeviceName:
@@ -668,7 +678,7 @@ export default function ProtocolsScreen() {
         throw error;
       }
     },
-    [loadResponses, reminderProtocol, showSaveNotice],
+    [loadResponses, reminderProtocol, showSaveNotice, user],
   );
 
   const timelineProtocols = useMemo(() => {
@@ -792,12 +802,13 @@ export default function ProtocolsScreen() {
   }, [responseDisplayOverrides, selectedExecution]);
 
   return (
-    <View className="flex-1 bg-[#F5F8FB]">
+    <View className="flex-1 bg-[#F5F8FB] dark:bg-[#152238]">
       {reminderProtocol ? (
         <ProtocolReminderModal
           visible={reminderVisible}
           protocol={reminderProtocol}
           monitors={monitors}
+          authenticatedResponder={user ?? undefined}
           properties={properties}
           onClose={closeReminder}
           onSave={handleReminderSave}
@@ -821,13 +832,13 @@ export default function ProtocolsScreen() {
               className="absolute inset-0"
             />
             {selectedExecutionWithOverride ? (
-              <View className="w-full h-[75%] rounded-[28px] bg-white p-5 shadow-2xl border border-[#E2E8F0] overflow-hidden">
+              <View className="w-full h-[75%] rounded-[28px] bg-white dark:bg-[#152238] p-5 shadow-2xl border border-[#E2E8F0] dark:border-[#637A95] overflow-hidden">
                 <View className="flex-row items-start justify-between gap-3">
                   <View className="flex-1 pr-2">
-                    <Text className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#64748B]">
+                    <Text className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#64748B] dark:text-[#AAB9CD]">
                       Detalle del protocolo
                     </Text>
-                    <Text className="mt-2 text-[22px] font-bold leading-7 text-[#0F172A]">
+                    <Text className="mt-2 text-[22px] font-bold leading-7 text-[#0F172A] dark:text-[#E8EDF5]">
                       {selectedExecutionWithOverride.protocolTitle ||
                         "Protocolo"}
                     </Text>
@@ -835,7 +846,7 @@ export default function ProtocolsScreen() {
                       selectedExecutionWithOverride,
                       currentMoment,
                     ) === "SCHEDULED" ? (
-                      <Text className="mt-1 text-xs font-medium text-[#1D4ED8]">
+                      <Text className="mt-1 text-xs font-medium text-[#1D4ED8] dark:text-[#7CC4FF]">
                         Disponible para responder desde 1 hora antes de la hora
                         programada.
                       </Text>
@@ -843,16 +854,16 @@ export default function ProtocolsScreen() {
                   </View>
                   <View
                     className="rounded-full px-3 py-2 flex-row items-center gap-2"
-                    style={{ backgroundColor: selectedDetailMeta.bg }}
+                    style={themeStyle({ backgroundColor: selectedDetailMeta.bg })}
                   >
                     <MaterialCommunityIcons
                       name={selectedDetailMeta.icon}
                       size={15}
-                      color={selectedDetailMeta.color}
+                      color={themeColor(selectedDetailMeta.color)}
                     />
                     <Text
                       className="text-xs font-semibold"
-                      style={{ color: selectedDetailMeta.color }}
+                      style={themeStyle({ color: selectedDetailMeta.color })}
                     >
                       {selectedDetailMeta.label}
                     </Text>
@@ -866,18 +877,18 @@ export default function ProtocolsScreen() {
                   nestedScrollEnabled
                   contentContainerStyle={{ paddingBottom: 12 }}
                 >
-                  <View className="rounded-3xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-4">
-                    <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8]">
+                  <View className="rounded-3xl border border-[#E2E8F0] dark:border-[#637A95] bg-[#F8FAFC] dark:bg-[#152238] px-4 py-4">
+                    <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8] dark:text-[#7CC4FF]">
                       Resumen
                     </Text>
-                    <Text className="mt-2 text-sm leading-6 text-[#334155]">
+                    <Text className="mt-2 text-sm leading-6 text-[#334155] dark:text-[#7CC4FF]">
                       {selectedExecutionWithOverride.responseNote ||
                         "Sin descripción registrada."}
                     </Text>
                   </View>
 
-                  <View className="mt-4 rounded-3xl border border-[#E2E8F0] bg-white px-4 py-4">
-                    <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8]">
+                  <View className="mt-4 rounded-3xl border border-[#E2E8F0] dark:border-[#637A95] bg-white dark:bg-[#152238] px-4 py-4">
+                    <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8] dark:text-[#7CC4FF]">
                       Respuesta
                     </Text>
                     {getEffectiveStatus(
@@ -885,15 +896,15 @@ export default function ProtocolsScreen() {
                       currentMoment,
                     ) === "ANSWERED" ? (
                       <View className="mt-2">
-                        <Text className="text-sm font-semibold text-[#0F172A]">
+                        <Text className="text-sm font-semibold text-[#0F172A] dark:text-[#E8EDF5]">
                           {selectedExecutionWithOverride.respondedByName ||
                             "Respondido"}
                         </Text>
-                        <Text className="mt-1 text-sm leading-6 text-[#334155]">
+                        <Text className="mt-1 text-sm leading-6 text-[#334155] dark:text-[#7CC4FF]">
                           {selectedExecutionWithOverride.respondedByDeviceName ||
                             "Dispositivo sin nombre"}
                         </Text>
-                        <Text className="mt-2 text-xs text-[#64748B]">
+                        <Text className="mt-2 text-xs text-[#64748B] dark:text-[#AAB9CD]">
                           Respondido:{" "}
                           {formatDateTime(
                             selectedExecutionWithOverride.respondedAt,
@@ -901,7 +912,7 @@ export default function ProtocolsScreen() {
                         </Text>
                       </View>
                     ) : (
-                      <Text className="mt-2 text-sm leading-6 text-[#334155]">
+                      <Text className="mt-2 text-sm leading-6 text-[#334155] dark:text-[#7CC4FF]">
                         Todavía no se ha guardado una respuesta para este
                         protocolo.
                       </Text>
@@ -912,9 +923,9 @@ export default function ProtocolsScreen() {
                 <View className="mt-4 flex-row gap-3">
                   <TouchableOpacity
                     onPress={closeExecutionDetails}
-                    className="flex-1 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3"
+                    className="flex-1 rounded-2xl border border-[#E5E7EB] dark:border-[#637A95] bg-white dark:bg-[#152238] px-4 py-3"
                   >
-                    <Text className="text-center font-semibold text-[#475569]">
+                    <Text className="text-center font-semibold text-[#475569] dark:text-[#7CC4FF]">
                       Cerrar
                     </Text>
                   </TouchableOpacity>
@@ -934,8 +945,8 @@ export default function ProtocolsScreen() {
                       selectedExecutionWithOverride,
                       currentMoment,
                     ) === "SCHEDULED" ? (
-                    <View className="flex-1 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3">
-                      <Text className="text-center font-semibold text-[#1D4ED8]">
+                    <View className="flex-1 rounded-2xl border border-[#BFDBFE] dark:border-[#637A95] bg-[#EFF6FF] dark:bg-[#0C1422] px-4 py-3">
+                      <Text className="text-center font-semibold text-[#1D4ED8] dark:text-[#7CC4FF]">
                         Aún no disponible
                       </Text>
                     </View>
@@ -943,8 +954,8 @@ export default function ProtocolsScreen() {
                       selectedExecutionWithOverride,
                       currentMoment,
                     ) === "IGNORED" ? (
-                    <View className="flex-1 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3">
-                      <Text className="text-center font-semibold text-[#B91C1C]">
+                    <View className="flex-1 rounded-2xl border border-[#FECACA] dark:border-[#637A95] bg-[#FEF2F2] dark:bg-[#152238] px-4 py-3">
+                      <Text className="text-center font-semibold text-[#B91C1C] dark:text-[#FFA7A7]">
                         Vencido para este dispositivo
                       </Text>
                     </View>
@@ -974,16 +985,16 @@ export default function ProtocolsScreen() {
         }}
         ListHeaderComponent={
           <View>
-            <View className="mb-4 rounded-[28px] bg-white px-5 py-4 shadow-sm border border-[#E2E8F0]">
+            <View className="mb-4 rounded-[28px] bg-white dark:bg-[#152238] px-5 py-4 shadow-sm border border-[#E2E8F0] dark:border-[#637A95]">
               <View className="flex-row items-start justify-between gap-3">
                 <View className="flex-1 pr-3">
-                  <Text className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#B78607]">
+                  <Text className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#B78607] dark:text-[#E0B035]">
                     Guía diaria
                   </Text>
-                  <Text className="mt-2 text-[26px] font-bold leading-8 text-[#0F172A]">
+                  <Text className="mt-2 text-[26px] font-bold leading-8 text-[#0F172A] dark:text-[#E8EDF5]">
                     {currentDayLabel}
                   </Text>
-                  <Text className="mt-2 text-sm leading-5 text-[#475569]">
+                  <Text className="mt-2 text-sm leading-5 text-[#475569] dark:text-[#7CC4FF]">
                     {currentClockLabel}. Toca un evento para ver qué falta, qué
                     ya se hizo y quién respondió.
                   </Text>
@@ -995,31 +1006,31 @@ export default function ProtocolsScreen() {
                       Ahora {currentClockLabel}
                     </Text>
                   </View>
-                  <View className="rounded-2xl bg-[#EFF6FF] px-3 py-2">
-                    <Text className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4ED8]">
+                  <View className="rounded-2xl bg-[#EFF6FF] dark:bg-[#0C1422] px-3 py-2">
+                    <Text className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4ED8] dark:text-[#7CC4FF]">
                       {pendingProtocolCount} pendientes
                     </Text>
                   </View>
                 </View>
               </View>
 
-              <View className="mt-4 flex-row items-center justify-between rounded-[24px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-3">
+              <View className="mt-4 flex-row items-center justify-between rounded-[24px] border border-[#E2E8F0] dark:border-[#637A95] bg-[#F8FAFC] dark:bg-[#152238] px-3 py-3">
                 <TouchableOpacity
                   onPress={() =>
                     setSelectedDay((current) => addDays(current, -1))
                   }
-                  className="h-11 w-11 items-center justify-center rounded-full bg-white border border-[#E2E8F0]"
+                  className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-[#152238] border border-[#E2E8F0] dark:border-[#637A95]"
                   accessibilityRole="button"
                   accessibilityLabel="Ver día anterior"
                 >
-                  <Ionicons name="chevron-back" size={20} color="#1D4ED8" />
+                  <Ionicons name="chevron-back" size={20} color={themeColor("#1D4ED8")} />
                 </TouchableOpacity>
 
                 <View className="flex-1 px-3 items-center">
-                  <Text className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#94A3B8]">
+                  <Text className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#94A3B8] dark:text-[#7CC4FF]">
                     Día activo
                   </Text>
-                  <Text className="mt-1 text-base font-bold text-[#0F172A]">
+                  <Text className="mt-1 text-base font-bold text-[#0F172A] dark:text-[#E8EDF5]">
                     {selectedDayLabel}
                   </Text>
                 </View>
@@ -1028,45 +1039,45 @@ export default function ProtocolsScreen() {
                   onPress={() =>
                     setSelectedDay((current) => addDays(current, 1))
                   }
-                  className="h-11 w-11 items-center justify-center rounded-full bg-white border border-[#E2E8F0]"
+                  className="h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-[#152238] border border-[#E2E8F0] dark:border-[#637A95]"
                   accessibilityRole="button"
                   accessibilityLabel="Ver día siguiente"
                 >
-                  <Ionicons name="chevron-forward" size={20} color="#1D4ED8" />
+                  <Ionicons name="chevron-forward" size={20} color={themeColor("#1D4ED8")} />
                 </TouchableOpacity>
               </View>
 
               <View className="mt-3 flex-row gap-2">
                 <TouchableOpacity
                   onPress={() => setSelectedDay(startOfLocalDay(new Date()))}
-                  className={`flex-1 rounded-2xl px-3 py-2 ${isSameLocalDay(selectedDay, new Date()) ? "bg-[#0F172A]" : "bg-[#EFF6FF]"}`}
+                  className={`flex-1 rounded-2xl px-3 py-2 ${isSameLocalDay(selectedDay, new Date()) ? "bg-[#0F172A]" : "bg-[#EFF6FF] dark:bg-[#0C1422]"}`}
                 >
                   <Text
-                    className={`text-center text-xs font-semibold uppercase tracking-[0.18em] ${isSameLocalDay(selectedDay, new Date()) ? "text-white" : "text-[#1D4ED8]"}`}
+                    className={`text-center text-xs font-semibold uppercase tracking-[0.18em] ${isSameLocalDay(selectedDay, new Date()) ? "text-white" : "text-[#1D4ED8] dark:text-[#7CC4FF]"}`}
                   >
                     Hoy
                   </Text>
                 </TouchableOpacity>
-                <View className="flex-1 rounded-2xl bg-[#EFF6FF] px-3 py-2">
-                  <Text className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4ED8]">
+                <View className="flex-1 rounded-2xl bg-[#EFF6FF] dark:bg-[#0C1422] px-3 py-2">
+                  <Text className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-[#1D4ED8] dark:text-[#7CC4FF]">
                     {visibleProtocolCount} visibles
                   </Text>
                 </View>
               </View>
 
               <View className="mt-4 flex-row gap-3">
-                <View className="flex-1 rounded-3xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                  <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8]">
+                <View className="flex-1 rounded-3xl border border-[#E2E8F0] dark:border-[#637A95] bg-[#F8FAFC] dark:bg-[#152238] px-4 py-3">
+                  <Text className="text-[11px] uppercase tracking-[0.2em] text-[#94A3B8] dark:text-[#7CC4FF]">
                     Siguiente tarea
                   </Text>
                   <Text
-                    className="mt-1 text-base font-bold text-[#0F172A]"
+                    className="mt-1 text-base font-bold text-[#0F172A] dark:text-[#E8EDF5]"
                     numberOfLines={1}
                   >
                     {nextProtocol?.protocolTitle || "Todo al día"}
                   </Text>
                   <Text
-                    className="mt-1 text-sm text-[#475569]"
+                    className="mt-1 text-sm text-[#475569] dark:text-[#7CC4FF]"
                     numberOfLines={1}
                   >
                     {nextProtocol
@@ -1074,13 +1085,13 @@ export default function ProtocolsScreen() {
                       : "No hay protocolos pendientes para este día"}
                   </Text>
                 </View>
-                <View className="w-[88px] rounded-3xl border border-[#E2E8F0] bg-[#FEF3C7] px-3 py-3 items-center justify-center">
+                <View className="w-[88px] rounded-3xl border border-[#E2E8F0] dark:border-[#637A95] bg-[#FEF3C7] dark:bg-[#332B19] px-3 py-3 items-center justify-center">
                   <MaterialCommunityIcons
                     name="calendar-month-outline"
                     size={22}
-                    color="#B78607"
+                    color={themeColor("#B78607")}
                   />
-                  <Text className="mt-2 text-xs font-semibold text-[#7A5600] text-center">
+                  <Text className="mt-2 text-xs font-semibold text-[#7A5600] dark:text-[#E0B035] text-center">
                     Línea diaria
                   </Text>
                 </View>
@@ -1089,32 +1100,32 @@ export default function ProtocolsScreen() {
 
             {saveNotice ? (
               <Animated.View
-                className="mb-4 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3"
+                className="mb-4 rounded-2xl border border-[#BBF7D0] dark:border-[#637A95] bg-[#F0FDF4] dark:bg-[#0C1422] px-4 py-3"
                 style={{ opacity: 1 }}
               >
-                <Text className="text-sm font-semibold text-[#166534]">
+                <Text className="text-sm font-semibold text-[#166534] dark:text-[#8BDBAF]">
                   {saveNotice}
                 </Text>
               </Animated.View>
             ) : null}
 
-            <View className="mb-4 flex-row items-center rounded-3xl bg-white px-4 py-3 shadow-sm border border-[#E2E8F0]">
-              <Ionicons name="search" size={20} color="#2563EB" />
+            <View className="mb-4 flex-row items-center rounded-3xl bg-white dark:bg-[#152238] px-4 py-3 shadow-sm border border-[#E2E8F0] dark:border-[#637A95]">
+              <Ionicons name="search" size={20} color={themeColor("#2563EB")} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder="Buscar protocolo, nota o persona"
-                placeholderTextColor="#94A3B8"
-                className="flex-1 text-sm text-[#0F172A] ml-3"
+                placeholderTextColor={themeColor("#94A3B8")}
+                className="flex-1 text-sm text-[#0F172A] dark:text-[#E8EDF5] ml-3"
               />
               <TouchableOpacity
                 onPress={() => void loadResponses(true)}
-                className="rounded-full bg-[#EFF6FF] p-2"
+                className="rounded-full bg-[#EFF6FF] dark:bg-[#0C1422] p-2"
               >
                 {refreshing ? (
-                  <ActivityIndicator size="small" color="#2563EB" />
+                  <ActivityIndicator size="small" color={themeColor("#2563EB")} />
                 ) : (
-                  <Ionicons name="refresh" size={18} color="#2563EB" />
+                  <Ionicons name="refresh" size={18} color={themeColor("#2563EB")} />
                 )}
               </TouchableOpacity>
             </View>
@@ -1122,20 +1133,20 @@ export default function ProtocolsScreen() {
         }
         ListEmptyComponent={
           loading ? (
-            <View className="min-h-[240px] items-center justify-center rounded-3xl bg-white p-6 shadow-sm border border-[#E2E8F0]">
-              <ActivityIndicator size="large" color="#C9A13B" />
-              <Text className="mt-3 text-[#475569]">
+            <View className="min-h-[240px] items-center justify-center rounded-3xl bg-white dark:bg-[#152238] p-6 shadow-sm border border-[#E2E8F0] dark:border-[#637A95]">
+              <ActivityIndicator size="large" color={themeColor("#C9A13B")} />
+              <Text className="mt-3 text-[#475569] dark:text-[#7CC4FF]">
                 Cargando protocolos...
               </Text>
             </View>
           ) : (
-            <View className="min-h-[240px] items-center justify-center rounded-3xl bg-white p-6 shadow-sm border border-[#E2E8F0]">
+            <View className="min-h-[240px] items-center justify-center rounded-3xl bg-white dark:bg-[#152238] p-6 shadow-sm border border-[#E2E8F0] dark:border-[#637A95]">
               <MaterialCommunityIcons
                 name="timeline-text-outline"
                 size={40}
-                color="#1D4ED8"
+                color={themeColor("#1D4ED8")}
               />
-              <Text className="mt-4 text-center text-[#475569] text-sm">
+              <Text className="mt-4 text-center text-[#475569] dark:text-[#7CC4FF] text-sm">
                 No hay protocolos para mostrar en{" "}
                 {selectedDayLabel.toLowerCase()}.
               </Text>

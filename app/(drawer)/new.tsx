@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { DraftService } from "@/services/DraftService";
 import {
   PcCapture,
@@ -7,9 +8,10 @@ import { LocalDraftReport } from "@/types/LocalDraftReport";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   FlatList,
   ImageBackground,
@@ -24,7 +26,12 @@ import {
 import { Switch } from "react-native-gesture-handler";
 import { ApiService } from "../../services/api";
 import { recordDiagnostic } from "../../utils/diagnostics";
+import { countReportEvidence, evidenceRequirementText } from "../../utils/reportEvidence";
+import { ReportEvidenceRulesService } from "@/services/reportEvidenceRules";
+import { MobileAuthError } from "@/services/mobileAuth";
+import type { ReportEvidenceRule } from "@/types/reportEvidenceRule";
 import Header from "../components/common/Header";
+import { useAuth } from "../_providers/AuthProvider";
 import CameraFollowingsForm from "../components/ui/CamerasFollowingForm";
 import ImageUploader from "../components/ui/ImageUploader";
 import IncidentLocationsSelector from "../components/ui/IncidentLocationsSelector";
@@ -52,6 +59,9 @@ export type ReportImage = {
   name?: string;
   file?: unknown;
   isRemote: boolean; //  clave
+  evidenceId?: string;
+  storageKey?: string;
+  missing?: boolean;
 };
 
 type FormFeedback = {
@@ -59,6 +69,7 @@ type FormFeedback = {
   message: string;
   actionLabel: string;
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  reauthenticate?: boolean;
 };
 
 function cleanSubmitErrorMessage(rawMessage?: string) {
@@ -84,7 +95,10 @@ function cleanSubmitErrorMessage(rawMessage?: string) {
 }
 
 export default function NewReport() {
+  const { themeStyle, themeColor, dark } = useAppTheme();
   const router = useRouter();
+  const { user, session, signOut, registerBeforeSignOut, holdSessionForUpload } = useAuth();
+  const authenticatedMonitorId = user ? String(user.id) : "";
   const { id, draftId } = useLocalSearchParams<{
     id?: string;
     draftId?: string;
@@ -96,6 +110,14 @@ export default function NewReport() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [isDraftMode, setIsDraftMode] = useState(false);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+  const draftIdentity = useRef<string | null>(null);
+  const submittedSuccessfully = useRef(false);
+  const submissionLock = useRef(false);
+  const [resumedDraft, setResumedDraft] = useState<LocalDraftReport | null>(null);
+  const pendingSaves = useRef(0);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftSaveError, setDraftSaveError] = useState<string | null>(null);
+  const mayChangeResponsible = Boolean(draftId) && !isEditMode;
 
   /* =========================
      ESTADOS
@@ -108,7 +130,7 @@ export default function NewReport() {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [description, setDescription] = useState("");
-  const [monitorId, setMonitorId] = useState("");
+  const [monitorId, setMonitorId] = useState(authenticatedMonitorId);
   const [incidentLocations, setIncidentLocations] = useState<any[]>([]);
   const [followings, setFollowings] = useState<any[]>([]);
   const [isHighPriority, setIsHighPriority] = useState(false);
@@ -134,8 +156,42 @@ export default function NewReport() {
   const [pcCaptures, setPcCaptures] = useState<PcCapture[]>([]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const validEvidenceCount =
-    images.filter((image) => Boolean(image.uri)).length + pcCaptures.length;
+  const [evidenceRule, setEvidenceRule] = useState<ReportEvidenceRule | null>(null);
+  const [ruleError, setRuleError] = useState<string | null>(null);
+  const [checkingRule, setCheckingRule] = useState(false);
+  const ruleCheckLock = useRef(false);
+  const evidenceCounts = countReportEvidence(images, pcCaptures, evidenceRule || undefined);
+  const requirementText = evidenceRule ? evidenceRequirementText(evidenceRule) : "Consultando requisitos de evidencias…";
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!isEditMode) {
+      setRuleError(null);
+      void ReportEvidenceRulesService.getEffective(session).then(rule => {
+        if (active) setEvidenceRule(rule);
+      }).catch(error => {
+        if (active) setRuleError(error instanceof Error ? error.message : "No se pudieron consultar los requisitos. Intenta nuevamente.");
+      });
+    }
+    return () => { active = false; };
+  }, [session, isEditMode]));
+  const availableMonitors = useMemo(() => {
+    if (!user) return monitors;
+    if (monitors.some((monitor) => String(monitor.id) === String(user.id))) {
+      return monitors;
+    }
+
+    return [
+      ...monitors,
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email || "",
+        image: user.image,
+        rol: { rolName: user.roleName },
+      },
+    ];
+  }, [monitors, user]);
 
   const hasMeaningfulChanges = useCallback(() => {
     return (
@@ -201,7 +257,7 @@ export default function NewReport() {
   /* =========================
      RESET
   ========================== */
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setPropertyId("");
     setIncidentId("");
     setStartTime("");
@@ -209,7 +265,7 @@ export default function NewReport() {
     setDescription("");
     setImages([]);
     setPcCaptures([]);
-    setMonitorId("");
+    setMonitorId(authenticatedMonitorId);
     setIncidentLocations([]);
     setFollowings([]);
     setIsHighPriority(false);
@@ -218,63 +274,97 @@ export default function NewReport() {
     setPropertyConfirmVisible(false);
     setPropertyConfirmSearch("");
     setPropertyConfirmSelection("");
-  };
+  }, [authenticatedMonitorId]);
 
-  useEffect(() => {
+  const hydrateFromDraft = useCallback(
+    (draft: LocalDraftReport) => {
+      setPropertyId(draft.propertyId || "");
+      setIncidentId(draft.incidentId || "");
+      // Al continuar un borrador, la autoria siempre corresponde a la sesion
+      // activa. Esto tambien permite que un supervisor reclame un borrador
+      // antiguo que todavia no tenia propietario.
+      setMonitorId(draft.monitorId || authenticatedMonitorId || "");
+
+      setStartTime(draft.startTime || "");
+      setEndTime(draft.endTime || "");
+      setDescription(draft.description || "");
+      setImages(draft.images || []);
+      setPcCaptures(draft.pcCaptures || []);
+      setIncidentLocations(draft.incidentLocations || []);
+      setFollowings(draft.followings || []);
+      setIsHighPriority(draft.isHighPriority || false);
+      setPoliceFirstResponderNotified(
+        draft.policeFirstResponderNotified || false,
+      );
+      setPoliceFirstResponderScene(draft.policeFirstResponderScene || "");
+    },
+    [authenticatedMonitorId],
+  );
+
+  const persistCurrentDraft = useCallback(async () => {
     //  NUNCA crear drafts en modo edición
-    if (isEditMode) return;
+    if (isEditMode || loading || submittedSuccessfully.current) return;
 
     //  Nada que guardar
     if (!hasMeaningfulChanges()) return;
 
-    //  Primer cambio → crear draft
-    if (!currentDraftId) {
-      const newDraftId = Crypto.randomUUID();
-      setIsDraftMode(true);
-      setCurrentDraftId(newDraftId);
-      return;
-    }
+    const localId = currentDraftId || draftIdentity.current || Crypto.randomUUID();
+    draftIdentity.current = localId;
+    if (!currentDraftId) { setCurrentDraftId(localId); setIsDraftMode(true); }
+    const selectedProperty = properties.find(
+      (p) => String(p.id) === String(propertyId),
+    );
+    const selectedIncident = incidents.find(
+      (i) => String(i.id) === String(incidentId),
+    );
+    const selectedMonitor = availableMonitors.find(
+      (m) => String(m.id) === String(monitorId),
+    );
 
-    // Guardar draft existente
-    const save = async () => {
-      const selectedProperty = properties.find((p) => String(p.id) === String(propertyId));
-      const selectedIncident = incidents.find((i) => i.id === incidentId);
-      const selectedMonitor = monitors.find((m) => m.id === monitorId);
+    const draft: LocalDraftReport = {
+      localId,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ownerUserId: resumedDraft?.ownerUserId ?? user?.id,
+      ownerUserName: resumedDraft?.ownerUserName || user?.name,
+      lastEditedByUserId: user?.id,
+      lastEditedByUserName: user?.name,
 
-      const draft: LocalDraftReport = {
-        localId: currentDraftId,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+      propertyId,
+      incidentId,
+      monitorId,
 
-        propertyId,
-        incidentId,
-        monitorId,
+      propertyName: selectedProperty?.name || "",
+      incidentLabel:
+        selectedIncident?.translate || selectedIncident?.incident || "",
+      monitorName: selectedMonitor?.name || user?.name || "",
 
-        propertyName: selectedProperty?.name || "",
-        incidentLabel:
-          selectedIncident?.translate || selectedIncident?.incident || "",
-        monitorName: selectedMonitor?.name || "",
+      startTime,
+      endTime,
+      description,
+      images,
+      pcCaptures,
+      incidentLocations,
+      followings,
+      isHighPriority,
+      policeFirstResponderNotified,
+      policeFirstResponderScene,
 
-        startTime,
-        endTime,
-        description,
-        images,
-        pcCaptures,
-        incidentLocations,
-        followings,
-        isHighPriority,
-        policeFirstResponderNotified,
-        policeFirstResponderScene,
-
-        status: "draft",
-      };
-
-      await DraftService.save(draft);
+      status: "draft",
     };
 
-    save();
+    pendingSaves.current += 1;
+    setDraftSaving(true);
+    try {
+      const saved = await DraftService.save(draft);
+      setDraftSaveError(null);
+      return saved;
+    } finally {
+      pendingSaves.current -= 1;
+      setDraftSaving(pendingSaves.current > 0);
+    }
   }, [
-    isEditMode, // 👈 IMPORTANTE
+    isEditMode, loading, resumedDraft,
     propertyId,
     incidentId,
     startTime,
@@ -291,9 +381,31 @@ export default function NewReport() {
     hasMeaningfulChanges,
     incidents,
     monitorId,
-    monitors,
+    availableMonitors,
     properties,
+    user?.id,
+    user?.name,
   ]);
+
+  useEffect(() => {
+    if (submitting) return;
+    void persistCurrentDraft().catch(() => setDraftSaveError("No se pudo guardar el borrador o sus evidencias. Revisa el espacio del celular e intenta nuevamente."));
+  }, [persistCurrentDraft, submitting]);
+
+  const saveBeforeExit = useRef(persistCurrentDraft);
+  saveBeforeExit.current = persistCurrentDraft;
+  useEffect(() => registerBeforeSignOut(async () => {
+    await saveBeforeExit.current();
+    await DraftService.flushPendingWrites();
+  }), [registerBeforeSignOut]);
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", state => {
+      if (state !== "active") {
+        void saveBeforeExit.current().catch(() => setDraftSaveError("No se pudo guardar el borrador antes de salir. Revisa el almacenamiento."));
+      }
+    });
+    return () => listener.remove();
+  }, []);
 
   /* =========================
      CARGA INICIAL (3 MODOS)
@@ -316,19 +428,38 @@ export default function NewReport() {
 
           // 🟡 CONTINUAR DRAFT EXISTENTE
           if (draftId) {
-            const draft = await DraftService.getById(draftId);
+            if (!authenticatedMonitorId) return;
+
+            const mayClaimLegacyDraft = true;
+            const draft = await DraftService.getByIdForUser(
+              draftId,
+              authenticatedMonitorId,
+              mayClaimLegacyDraft,
+            );
 
             if (draft) {
               setIsEditMode(false);
               setIsDraftMode(true);
               setCurrentDraftId(draft.localId);
+              draftIdentity.current = draft.localId;
+              submittedSuccessfully.current = false;
+              setResumedDraft(draft);
 
               hydrateFromDraft(draft);
+            } else {
+              Alert.alert(
+                "Borrador no disponible",
+                "Este borrador ya no está disponible en el celular.",
+              );
+              router.replace("/my-reports");
             }
 
             return;
           }
 
+          draftIdentity.current = null;
+          submittedSuccessfully.current = false;
+          setResumedDraft(null);
           // 🟢 NUEVO REPORTE (VACÍO, SIN DRAFT AÚN)
           setIsEditMode(false);
           setIsDraftMode(false);
@@ -343,7 +474,7 @@ export default function NewReport() {
       };
 
       init();
-    }, [id, draftId]),
+    }, [draftId, hydrateFromDraft, id, resetForm, router, authenticatedMonitorId]),
   );
 
   /* =========================
@@ -451,25 +582,6 @@ export default function NewReport() {
   /* =========================
      LOADERS
   ========================== */
-  const hydrateFromDraft = (draft: LocalDraftReport) => {
-    setPropertyId(draft.propertyId || "");
-    setIncidentId(draft.incidentId || "");
-    setMonitorId(draft.monitorId || "");
-
-    setStartTime(draft.startTime || "");
-    setEndTime(draft.endTime || "");
-    setDescription(draft.description || "");
-    setImages(draft.images || []);
-    setPcCaptures(draft.pcCaptures || []);
-    setIncidentLocations(draft.incidentLocations || []);
-    setFollowings(draft.followings || []);
-    setIsHighPriority(draft.isHighPriority || false);
-    setPoliceFirstResponderNotified(
-      draft.policeFirstResponderNotified || false,
-    );
-    setPoliceFirstResponderScene(draft.policeFirstResponderScene || "");
-  };
-
   const loadBackendReport = async (reportId: string) => {
     const report = await ApiService.getReportById(reportId);
 
@@ -486,8 +598,8 @@ export default function NewReport() {
     setPoliceFirstResponderScene(report.policeFirstResponderScene || "");
     setImages(
       report.evidences
-        ?.filter((e) => e.path || e.url)
-        .map((e) => {
+        ?.filter((e: any) => e.path || e.url)
+        .map((e: any) => {
           const path = e.url || e.path;
           return {
             id: e.id,
@@ -525,8 +637,21 @@ export default function NewReport() {
         return;
       }
 
+      if (submissionLock.current) return;
+      if (session && new Date(session.expiresAt).getTime() <= Date.now()) {
+        setFormFeedback({ title: "El turno terminó", message: "El reporte quedará como borrador para continuar al iniciar sesión.", actionLabel: "Entendido", icon: "clock-outline" });
+        return;
+      }
+      if (images.some(image => image.missing)) {
+        setFormFeedback({ title: "Falta una evidencia", message: "Vuelve a adjuntar las evidencias que no están disponibles antes de enviar.", actionLabel: "Revisar evidencias", icon: "alert-circle-outline" });
+        return;
+      }
+      submissionLock.current = true;
+      const releaseSession = holdSessionForUpload();
       try {
         setSubmitting(true);
+        const savedDraft = await persistCurrentDraft();
+        await DraftService.flushPendingWrites();
 
         // 🟢 Imágenes nuevas (locales)
         const newImages = images.filter((img) => !img.isRemote);
@@ -536,7 +661,7 @@ export default function NewReport() {
         const selectedIncident = incidents.find(
           (i) => String(i.id) === String(incidentId),
         );
-        const selectedMonitor = monitors.find(
+        const selectedMonitor = availableMonitors.find(
           (m) => String(m.id) === String(monitorId),
         );
         const safePriority = isHighPriority ? "ALTA" : null;
@@ -546,6 +671,9 @@ export default function NewReport() {
         // ==========================
         if (!isEditMode) {
           const payload = {
+            clientSubmissionId: savedDraft?.localId || draftIdentity.current,
+            draftCreatedByUserId: savedDraft?.ownerUserId || user?.id,
+            submittedByUserId: user?.id,
             property: selectedProperty,
             contributedBy: selectedMonitor
               ? { ...selectedMonitor, id: normalizeId(selectedMonitor.id) }
@@ -567,21 +695,26 @@ export default function NewReport() {
               uri: img.uri,
               type: img.type || "image/jpeg",
               name: img.name || `evidence_${i}.jpg`,
+              file: img.file,
             })),
 
             // 🖥️ Evidencias capturadas desde el PC de monitoreo. Van en la
             // misma peticion que el reporte, solo los IDs: el archivo ya esta
             // en el servidor y conserva su calidad original.
             linkedCaptureIds: pcCaptures.map((capture) => capture.id),
+            pcCaptures,
           };
 
-          const result = await ApiService.createReport(payload);
-          if (result?.failedEvidenceCount > 0) {
-            Alert.alert(
-              "Reporte guardado",
-              `El reporte quedo creado, pero ${result.failedEvidenceCount} evidencia(s) no se pudieron subir. Puedes editar el reporte e intentar agregarlas de nuevo.`,
-            );
+          const result = await ApiService.createReport(payload, session);
+          if (result?.reportId && (savedDraft?.localId || draftIdentity.current)) {
+            await DraftService.markSubmitted(savedDraft?.localId || draftIdentity.current!, result.reportId);
+            if (savedDraft) setResumedDraft({ ...savedDraft, submittedReportId: result.reportId });
           }
+          if (result?.failedCaptureCount > 0 || result?.failedEvidenceCount > 0) {
+            setFormFeedback({ title: "Reporte creado; faltan evidencias", message: "El reporte ya existe. Conservamos el borrador; vuelve a enviar para completar las evidencias sin crear otro reporte.", actionLabel: "Revisar reporte", icon: "alert-circle-outline" });
+            return;
+          }
+
         }
 
         // ==========================
@@ -608,7 +741,7 @@ export default function NewReport() {
                 : null,
               incidentLocations,
             },
-            normalizeId(monitorId),
+            normalizeId(user?.id ?? monitorId),
           );
 
           // 2️⃣ Subir SOLO imágenes nuevas
@@ -620,8 +753,9 @@ export default function NewReport() {
                   uri: img.uri,
                   type: img.type || "image/jpeg",
                   name: img.name || `evidence_${index}.jpg`,
+                  file: img.file,
                 })),
-                monitorId,
+                user?.id ?? monitorId,
               );
 
             if (failedEvidenceCount > 0) {
@@ -638,7 +772,7 @@ export default function NewReport() {
               await linkCapturesToReport(
                 id,
                 pcCaptures.map((capture) => capture.id),
-                normalizeId(monitorId),
+                normalizeId(user?.id ?? monitorId),
               );
             } catch (e: any) {
               Alert.alert(
@@ -650,26 +784,28 @@ export default function NewReport() {
           }
         }
 
-        // 🧹 Limpiar draft
-        if (currentDraftId) {
-          await DraftService.delete(currentDraftId);
-        }
+        submittedSuccessfully.current = true;
+        const completedId = currentDraftId || draftIdentity.current;
+        if (completedId) await DraftService.delete(completedId);
 
         resetForm();
         router.replace("/(drawer)");
       } catch (e: any) {
         setFormFeedback({
-          title: "No se pudo enviar",
+          title: e instanceof MobileAuthError && e.status === 401 ? "Vuelve a ingresar" : "No se pudo enviar",
+          reauthenticate: e instanceof MobileAuthError && e.status === 401,
           message: cleanSubmitErrorMessage(e?.message),
-          actionLabel: "Revisar reporte",
+          actionLabel: e instanceof MobileAuthError && e.status === 401 ? "Volver a ingresar" : "Revisar reporte",
           icon: "alert-circle-outline",
         });
       } finally {
+        submissionLock.current = false;
+        releaseSession();
         setSubmitting(false);
       }
     },
     [
-      currentDraftId,
+      currentDraftId, session, holdSessionForUpload, persistCurrentDraft,
       description,
       endTime,
       followings,
@@ -682,23 +818,40 @@ export default function NewReport() {
       pcCaptures,
       isHighPriority,
       monitorId,
-      monitors,
+      availableMonitors,
       policeFirstResponderNotified,
       policeFirstResponderScene,
       properties,
+      resetForm,
       router,
       startTime,
+      user?.id,
     ],
   );
 
-  const handleSubmitPress = useCallback(() => {
-    if (!isEditMode && validEvidenceCount < 2) {
-      setEvidenceRequirementVisible(true);
-      return;
-    }
-
-    openPropertyConfirmation();
-  }, [isEditMode, openPropertyConfirmation, validEvidenceCount]);
+  const handleSubmitPress = useCallback(async () => {
+    if (submitting || ruleCheckLock.current) return;
+    if (isEditMode) { openPropertyConfirmation(); return; }
+    ruleCheckLock.current = true;
+    setCheckingRule(true);
+    setRuleError(null);
+    try {
+      const rule = await ReportEvidenceRulesService.getEffective(session);
+      setEvidenceRule(rule);
+      if (!resumedDraft?.submittedReportId && !countReportEvidence(images, pcCaptures, rule).meetsMinimum) {
+        setEvidenceRequirementVisible(true);
+        return;
+      }
+      openPropertyConfirmation();
+    } catch (error) {
+      const needsLogin = error instanceof MobileAuthError && error.status === 401;
+      const message = error instanceof Error ? error.message : "No se pudieron consultar los requisitos. Intenta nuevamente.";
+      setRuleError(message);
+      setFormFeedback({ title: needsLogin ? "Vuelve a ingresar" : "No se pudieron consultar los requisitos",
+        message, actionLabel: needsLogin ? "Volver a ingresar" : "Entendido",
+        icon: "alert-circle-outline", reauthenticate: needsLogin });
+    } finally { ruleCheckLock.current = false; setCheckingRule(false); }
+  }, [submitting, isEditMode, openPropertyConfirmation, session, images, pcCaptures, resumedDraft?.submittedReportId]);
 
   const handleConfirmPropertyAndSubmit = useCallback(() => {
     const confirmedPropertyId = propertyConfirmSelection;
@@ -740,7 +893,7 @@ export default function NewReport() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center">
-        <ActivityIndicator size="large" color="#C9A13B" />
+        <ActivityIndicator size="large" color={themeColor("#C9A13B")} />
       </View>
     );
   }
@@ -750,10 +903,15 @@ export default function NewReport() {
       contentContainerStyle={{ paddingBottom: 0 }}
       className="px-3"
     >
-      <View className="flex-1 bg-gray-50">
+      <View className="flex-1 bg-gray-50 dark:bg-[#152238]">
         <ImageBackground
           source={require("../../assets/images/gray-background.png")}
-          style={{ width: "100%", height: "100%", flex: 1 }}
+          style={{
+            width: "100%",
+            height: "100%",
+            flex: 1,
+            backgroundColor: dark ? "#0C1422" : "#F9F7F1",
+          }}
           imageStyle={{
             position: "absolute",
             top: 0,
@@ -761,6 +919,7 @@ export default function NewReport() {
             width: 1200,
             height: "120%",
             resizeMode: "cover",
+            opacity: dark ? 0 : 1,
           }}
         >
           <Header
@@ -783,30 +942,39 @@ export default function NewReport() {
               PROPERTY
           ======================== */}
             <PropertyPicker
-              label="Property"
+              label="Propiedad"
               properties={properties}
               selectedId={propertyId}
               onSelect={setPropertyId}
             />
 
+            {!isEditMode && currentDraftId && !draftSaveError ? <Text accessibilityLiveRegion="polite" style={themeStyle({ color: "#514A3B", marginBottom: 12 })}>{draftSaving ? "Guardando borrador y evidencias…" : "Borrador guardado en este celular"}</Text> : null}
+            {draftSaveError ? <Text accessibilityRole="alert" style={themeStyle({ color: "#8A1C13", marginBottom: 16 })}>{draftSaveError}</Text> : null}
+            {resumedDraft?.ownerUserName ? <Text style={themeStyle({ color: "#514A3B", marginBottom: 12 })}>Borrador iniciado por {resumedDraft.ownerUserName}. Puedes continuarlo y ajustar el responsable.</Text> : null}
             {/* ========================
               MONITOR
           ======================== */}
             <MonitorPicker
-              label="Monitor"
-              monitors={monitors}
+              label="Responsable"
+              monitors={availableMonitors}
               selectedId={monitorId}
               onSelect={setMonitorId}
+              disabled={Boolean(user) && !mayChangeResponsible}
+              helperText={
+                isEditMode
+                  ? "El responsable original se conserva al editar."
+                  : mayChangeResponsible ? "Borrador de relevo: puedes conservar o cambiar el responsable." : "Se completa con la persona que inició sesión."
+              }
             />
 
             {/* ========================
               INCIDENT
           ======================== */}
             <IncidentPicker
-              label="Incident Type"
+              label="Tipo de incidente"
               incidents={incidents}
               selectedId={incidentId}
-              onSelect={setIncidentId}
+              onSelect={(value) => setIncidentId(String(value))}
             />
 
             {/* ========================
@@ -817,8 +985,8 @@ export default function NewReport() {
                 onPress={() => setIsHighPriority(!isHighPriority)}
                 className={`px-4 py-2 rounded-full border flex-row items-center ${
                   isHighPriority
-                    ? "bg-[#ac2b2b] border-[#C9A13B]"
-                    : "bg-white border-[#C9A13B]/40"
+                    ? "bg-[#ac2b2b] border-[#C9A13B] dark:border-[#A78A46]"
+                    : "bg-white dark:bg-[#152238] border-[#C9A13B]/40 dark:border-[#A78A46]/40"
                 }`}
               >
                 <Ionicons
@@ -826,12 +994,12 @@ export default function NewReport() {
                     isHighPriority ? "alert-circle" : "alert-circle-outline"
                   }
                   size={18}
-                  color={isHighPriority ? "#fff" : "#C9A13B"}
+                  color={themeColor(isHighPriority ? "#fff" : "#C9A13B")}
                   style={{ marginRight: 6 }}
                 />
                 <Text
                   className={`text-sm font-semibold ${
-                    isHighPriority ? "text-white" : "text-[#C9A13B]"
+                    isHighPriority ? "text-white" : "text-[#C9A13B] dark:text-[#E0B035]"
                   }`}
                 >
                   {isHighPriority ? "Prioridad Alta" : "Marcar como Prioridad"}
@@ -843,27 +1011,27 @@ export default function NewReport() {
               POLICIA
           ======================== */}
             <View className="mt-5">
-              <Text className="font-semibold text-[#A67C00] mb-1">
+              <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">
                 ¿Se llamó a la policía?
               </Text>
 
               <View
-                className="border border-[#F2DEA2] rounded-xl bg-[#fffbe6] px-4 py-3 mb-4"
-                style={{
+                className="border border-[#F2DEA2] dark:border-[#637A95] rounded-xl bg-[#fffbe6] dark:bg-[#0C1422] px-4 py-3 mb-4"
+                style={themeStyle({
                   shadowColor: "#000",
                   shadowOpacity: 0.04,
                   shadowRadius: 3,
-                }}
+                })}
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center">
                     <MaterialCommunityIcons
                       name="shield-check-outline"
                       size={20}
-                      color="#A67C00"
+                      color={themeColor("#A67C00")}
                     />
 
-                    <Text className="ml-2 text-base text-gray-800 font-medium">
+                    <Text className="ml-2 text-base text-gray-800 dark:text-[#E8EDF5] font-medium">
                       Notificación policial
                     </Text>
                   </View>
@@ -872,8 +1040,8 @@ export default function NewReport() {
                     <Text
                       className={`mr-2 font-medium ${
                         policeFirstResponderNotified
-                          ? "text-[#A67C00]"
-                          : "text-gray-500"
+                          ? "text-[#A67C00] dark:text-[#E0B035]"
+                          : "text-gray-500 dark:text-[#AAB9CD]"
                       }`}
                     >
                       {policeFirstResponderNotified ? "Sí" : "No"}
@@ -900,8 +1068,8 @@ export default function NewReport() {
                 </View>
 
                 {policeFirstResponderNotified && (
-                  <View className="mt-4 pt-3 border-t border-[#F2DEA2]">
-                    <Text className="text-sm font-medium text-[#6A5F3B] mb-3">
+                  <View className="mt-4 pt-3 border-t border-[#F2DEA2] dark:border-[#637A95]">
+                    <Text className="text-sm font-medium text-[#6A5F3B] dark:text-[#AAB9CD] mb-3">
                       ¿La policía llegó al lugar?
                     </Text>
 
@@ -921,13 +1089,13 @@ export default function NewReport() {
                             }
                             className={`flex-1 py-3 rounded-xl border flex-row justify-center items-center ${
                               selected
-                                ? "bg-[#EFF6FF] border-[#0A6BB8]"
-                                : "bg-white border-[#F2DEA2]"
+                                ? "bg-[#EFF6FF] dark:bg-[#0C1422] border-[#0A6BB8] dark:border-[#5486B3]"
+                                : "bg-white dark:bg-[#152238] border-[#F2DEA2] dark:border-[#637A95]"
                             }`}
                           >
                             <Text
                               className={`font-medium ${
-                                selected ? "text-[#0A6BB8]" : "text-gray-700"
+                                selected ? "text-[#0A6BB8] dark:text-[#7CC4FF]" : "text-gray-700 dark:text-[#E8EDF5]"
                               }`}
                             >
                               {option.label}
@@ -937,7 +1105,7 @@ export default function NewReport() {
                               <Ionicons
                                 name="checkmark-circle"
                                 size={18}
-                                color="#0A6BB8"
+                                color={themeColor("#0A6BB8")}
                                 style={{ marginLeft: 6 }}
                               />
                             )}
@@ -963,7 +1131,7 @@ export default function NewReport() {
                     <MaterialCommunityIcons
                       name="clock-outline"
                       size={20}
-                      color="#A67C00"
+                      color={themeColor("#A67C00")}
                     />
                   }
                 />
@@ -979,7 +1147,7 @@ export default function NewReport() {
                     <MaterialCommunityIcons
                       name="clock-end"
                       size={20}
-                      color="#A67C00"
+                      color={themeColor("#A67C00")}
                     />
                   }
                 />
@@ -1006,7 +1174,7 @@ export default function NewReport() {
                 <MaterialCommunityIcons
                   name="note-text-outline"
                   size={22}
-                  color="#A67C00"
+                  color={themeColor("#A67C00")}
                 />
               }
             />
@@ -1015,6 +1183,11 @@ export default function NewReport() {
               IMÁGENES
           ======================== */}
 
+            {!isEditMode ? <View style={{ marginBottom: 16 }}>
+              <Text accessibilityLiveRegion="polite" style={themeStyle({ color: "#514A3B", lineHeight: 22 })}>{requirementText} Cuentan las evidencias del celular y del PC.</Text>
+              {evidenceRule ? <Text style={themeStyle({ color: "#514A3B", marginTop: 6 })}>Fotos: {evidenceCounts.photos} · Videos: {evidenceCounts.videos} · Total: {evidenceCounts.total}</Text> : null}
+              {ruleError ? <Text accessibilityRole="alert" style={themeStyle({ color: "#8A1C13", marginTop: 8, lineHeight: 22 })}>{ruleError}</Text> : null}
+            </View> : null}
             <ImageUploader
               key={images.map((i) => i.uri).join("|")}
               label="Evidencias"
@@ -1022,15 +1195,15 @@ export default function NewReport() {
               setImages={setImages}
               pcCaptures={pcCaptures}
               setPcCaptures={setPcCaptures}
-              maxImages={10}
+              maxImages={Math.max(10, evidenceRule?.minTotal || 0)}
               onRemoveRemoteImage={async (image) => {
                 await ApiService.deletePendingEvidence(
                   id!,
                   {
                     id: image.id,
-                    path: image.path || image.uri.replace(BUCKET_URL, ""),
+                    path: image.path || image.uri.replace(BUCKET_URL || "", ""),
                   },
-                  normalizeId(monitorId),
+                  normalizeId(user?.id ?? monitorId),
                 );
               }}
             />
@@ -1049,21 +1222,21 @@ export default function NewReport() {
               SUBMIT
           ======================== */}
             <TouchableOpacity
-              disabled={submitting}
+              disabled={submitting || checkingRule}
               onPress={handleSubmitPress}
               activeOpacity={0.9}
               className={`flex-row rounded-2xl py-4 justify-center items-center shadow-lg ${
-                submitting ? "bg-[#006bb3]/60" : "bg-[#006bb3]"
+                submitting || checkingRule ? "bg-[#006bb3]/60" : "bg-[#006bb3]"
               }`}
             >
-              {submitting ? (
-                <ActivityIndicator color="#fff" />
+              {submitting || checkingRule ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><ActivityIndicator color={themeColor("#fff")} /><Text style={themeStyle({ color: "white" })}>{checkingRule ? "Verificando requisitos…" : "Enviando…"}</Text></View>
               ) : (
                 <>
                   <Ionicons
                     name={isEditMode ? "save-outline" : "send"}
                     size={20}
-                    color="white"
+                    color={themeColor("white")}
                     style={{ marginRight: 8 }}
                   />
                   <Text className="text-white font-semibold text-base">
@@ -1083,35 +1256,34 @@ export default function NewReport() {
         onRequestClose={() => setEvidenceRequirementVisible(false)}
       >
         <View className="flex-1 justify-center bg-black/60 px-5">
-          <View className="overflow-hidden rounded-[30px] border border-[#E8D9A3] bg-white shadow-2xl">
-            <View className="bg-[#FFF8E6] px-6 py-6">
-              <View className="h-16 w-16 items-center justify-center rounded-3xl bg-white border border-[#F2DEA2] shadow-sm">
+          <View className="overflow-hidden rounded-[30px] border border-[#E8D9A3] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-2xl">
+            <View className="bg-[#FFF8E6] dark:bg-[#0C1422] px-6 py-6">
+              <View className="h-16 w-16 items-center justify-center rounded-3xl bg-white dark:bg-[#152238] border border-[#F2DEA2] dark:border-[#637A95] shadow-sm">
                 <MaterialCommunityIcons
                   name="camera-plus-outline"
                   size={34}
-                  color="#A67C00"
+                  color={themeColor("#A67C00")}
                 />
               </View>
 
-              <Text className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-[#A67C00]">
+              <Text className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-[#A67C00] dark:text-[#E0B035]">
                 Evidencias requeridas
               </Text>
-              <Text className="mt-2 text-[26px] font-extrabold leading-8 text-[#0F172A]">
-                Agrega al menos 2 fotos
+              <Text className="mt-2 text-[26px] font-extrabold leading-8 text-[#0F172A] dark:text-[#E8EDF5]">
+                {requirementText}
               </Text>
-              <Text className="mt-3 text-base leading-6 text-[#475569]">
-                Para enviar un reporte pendiente necesitamos mínimo dos
-                evidencias. Tu formulario sigue guardado tal como lo tienes.
+              <Text className="mt-3 text-base leading-6 text-[#475569] dark:text-[#7CC4FF]">
+                Cuentan las evidencias del celular y del PC. Tu formulario sigue guardado tal como lo tienes.
               </Text>
             </View>
 
             <View className="px-6 py-5">
-              <View className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-                <Text className="text-sm font-semibold text-[#0F172A]">
+              <View className="rounded-2xl border border-[#E2E8F0] dark:border-[#637A95] bg-[#F8FAFC] dark:bg-[#152238] px-4 py-3">
+                <Text className="text-sm font-semibold text-[#0F172A] dark:text-[#E8EDF5]">
                   Evidencias actuales
                 </Text>
-                <Text className="mt-1 text-sm text-[#64748B]">
-                  {validEvidenceCount}/2 listas para enviar
+                <Text className="mt-1 text-sm text-[#64748B] dark:text-[#AAB9CD]">
+                  Fotos: {evidenceCounts.photos}/{evidenceRule?.minPhotos ?? 0} · Videos: {evidenceCounts.videos}/{evidenceRule?.minVideos ?? 0} · Total: {evidenceCounts.total}/{evidenceRule?.minTotal ?? 0}
                 </Text>
               </View>
 
@@ -1136,30 +1308,33 @@ export default function NewReport() {
         onRequestClose={() => setFormFeedback(null)}
       >
         <View className="flex-1 justify-center bg-black/60 px-5">
-          <View className="overflow-hidden rounded-[30px] border border-[#E8D9A3] bg-white shadow-2xl">
-            <View className="bg-[#FFF8E6] px-6 py-6">
-              <View className="h-16 w-16 items-center justify-center rounded-3xl border border-[#F2DEA2] bg-white shadow-sm">
+          <View className="overflow-hidden rounded-[30px] border border-[#E8D9A3] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-2xl">
+            <View className="bg-[#FFF8E6] dark:bg-[#0C1422] px-6 py-6">
+              <View className="h-16 w-16 items-center justify-center rounded-3xl border border-[#F2DEA2] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-sm">
                 <MaterialCommunityIcons
                   name={formFeedback?.icon || "alert-circle-outline"}
                   size={34}
-                  color="#A67C00"
+                  color={themeColor("#A67C00")}
                 />
               </View>
 
-              <Text className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-[#A67C00]">
+              <Text className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-[#A67C00] dark:text-[#E0B035]">
                 Información requerida
               </Text>
-              <Text className="mt-2 text-[25px] font-extrabold leading-8 text-[#0F172A]">
+              <Text className="mt-2 text-[25px] font-extrabold leading-8 text-[#0F172A] dark:text-[#E8EDF5]">
                 {formFeedback?.title}
               </Text>
-              <Text className="mt-3 text-base leading-6 text-[#475569]">
+              <Text className="mt-3 text-base leading-6 text-[#475569] dark:text-[#7CC4FF]">
                 {formFeedback?.message}
               </Text>
             </View>
 
             <View className="px-6 py-5">
               <TouchableOpacity
-                onPress={() => setFormFeedback(null)}
+                onPress={() => {
+                  if (!formFeedback?.reauthenticate) { setFormFeedback(null); return; }
+                  void signOut().catch(() => setFormFeedback({ title: "No se pudo cerrar la sesión", message: "No se pudo guardar el borrador antes de cerrar. Revisa el espacio del celular e intenta nuevamente.", actionLabel: "Reintentar", icon: "alert-circle-outline", reauthenticate: true }));
+                }}
                 activeOpacity={0.9}
                 className="rounded-2xl bg-[#006bb3] py-4"
               >
@@ -1181,15 +1356,15 @@ export default function NewReport() {
         <TouchableWithoutFeedback onPress={closePropertyConfirmation}>
           <View className="flex-1 bg-black/60 justify-center px-4">
             <TouchableWithoutFeedback>
-              <View className="overflow-hidden rounded-[28px] border border-[#E2E8F0] bg-white">
-                <View className="border-b border-[#E8D9A3] bg-[#FFF9E8] px-5 py-4">
-                  <Text className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#A67C00]">
+              <View className="overflow-hidden rounded-[28px] border border-[#E2E8F0] dark:border-[#637A95] bg-white dark:bg-[#152238]">
+                <View className="border-b border-[#E8D9A3] dark:border-[#637A95] bg-[#FFF9E8] dark:bg-[#0C1422] px-5 py-4">
+                  <Text className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#A67C00] dark:text-[#E0B035]">
                     Verificar propiedad
                   </Text>
-                  <Text className="mt-2 text-[22px] font-bold leading-7 text-[#0F172A]">
+                  <Text className="mt-2 text-[22px] font-bold leading-7 text-[#0F172A] dark:text-[#E8EDF5]">
                     Confirma antes de enviar
                   </Text>
-                  <Text className="mt-2 text-sm leading-5 text-[#475569]">
+                  <Text className="mt-2 text-sm leading-5 text-[#475569] dark:text-[#7CC4FF]">
                     ¿Estas seguro de que vas a subir este reporte a esta
                     propiedad? Debes confirmar exactamente la misma del
                     formulario.
@@ -1197,18 +1372,18 @@ export default function NewReport() {
                 </View>
 
                 <View className="px-5 pt-4">
-                  <View className="mt-4 flex-row items-center border border-[#F2DEA2] rounded-lg px-3 py-2 bg-[#FFFBE6]">
+                  <View className="mt-4 flex-row items-center border border-[#F2DEA2] dark:border-[#637A95] rounded-lg px-3 py-2 bg-[#FFFBE6] dark:bg-[#0C1422]">
                     <MaterialCommunityIcons
                       name="magnify"
                       size={20}
-                      color="#A67C00"
+                      color={themeColor("#A67C00")}
                     />
                     <TextInput
                       value={propertyConfirmSearch}
                       onChangeText={setPropertyConfirmSearch}
                       placeholder="Buscar propiedad..."
-                      placeholderTextColor="#B8A896"
-                      className="ml-3 flex-1 text-sm text-[#0F172A]"
+                      placeholderTextColor={themeColor("#B8A896")}
+                      className="ml-3 flex-1 text-sm text-[#0F172A] dark:text-[#E8EDF5]"
                     />
                   </View>
                 </View>
@@ -1230,13 +1405,13 @@ export default function NewReport() {
                           }
                           className={`mb-1 rounded-lg border px-3 py-3 ${
                             isSelected
-                              ? "border-[#F2DEA2] bg-[#F8F3DA]"
-                              : "border-[#EFEFEF] bg-white"
+                              ? "border-[#F2DEA2] dark:border-[#637A95] bg-[#F8F3DA] dark:bg-[#1C2D43]"
+                              : "border-[#EFEFEF] dark:border-[#637A95] bg-white dark:bg-[#152238]"
                           }`}
                         >
                           <Text
                             className={`text-base font-semibold ${
-                              isSelected ? "text-[#A67C00]" : "text-[#0F172A]"
+                              isSelected ? "text-[#A67C00] dark:text-[#E0B035]" : "text-[#0F172A] dark:text-[#E8EDF5]"
                             }`}
                             numberOfLines={1}
                           >
@@ -1246,8 +1421,8 @@ export default function NewReport() {
                       );
                     }}
                     ListEmptyComponent={
-                      <View className="rounded-lg border border-dashed border-[#F2DEA2] bg-[#FFFBE6] px-4 py-6">
-                        <Text className="text-center text-sm text-[#7A7464]">
+                      <View className="rounded-lg border border-dashed border-[#F2DEA2] dark:border-[#637A95] bg-[#FFFBE6] dark:bg-[#0C1422] px-4 py-6">
+                        <Text className="text-center text-sm text-[#7A7464] dark:text-[#AAB9CD]">
                           No se encontraron propiedades.
                         </Text>
                       </View>
@@ -1255,12 +1430,12 @@ export default function NewReport() {
                   />
                 </View>
 
-                <View className="flex-row gap-3 border-t border-[#E5E7EB] px-4 py-4">
+                <View className="flex-row gap-3 border-t border-[#E5E7EB] dark:border-[#637A95] px-4 py-4">
                   <TouchableOpacity
                     onPress={closePropertyConfirmation}
-                    className="flex-1 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-4"
+                    className="flex-1 rounded-2xl border border-[#E5E7EB] dark:border-[#637A95] bg-white dark:bg-[#152238] px-4 py-4"
                   >
-                    <Text className="text-center font-semibold text-[#475569]">
+                    <Text className="text-center font-semibold text-[#475569] dark:text-[#7CC4FF]">
                       Cancelar
                     </Text>
                   </TouchableOpacity>
@@ -1269,14 +1444,14 @@ export default function NewReport() {
                     disabled={submitting || !propertyConfirmSelection}
                     className={`flex-1 rounded-2xl px-4 py-4 ${
                       submitting || !propertyConfirmSelection
-                        ? "bg-[#D1D5DB]"
+                        ? "bg-[#D1D5DB] dark:bg-[#1C2D43]"
                         : "bg-[#006bb3]"
                     }`}
                   >
                     <Text
                       className={`text-center font-semibold ${
                         submitting || !propertyConfirmSelection
-                          ? "text-[#94A3B8]"
+                          ? "text-[#94A3B8] dark:text-[#7CC4FF]"
                           : "text-white"
                       }`}
                     >

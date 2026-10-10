@@ -1,13 +1,15 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import React, { useEffect, useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import MediaViewer from "./MediaViewer";
+import VideoPoster from "./VideoPoster";
 
 export default function EvidencesGallery({ report, BUCKET_URL }: any) {
+  const { themeColor } = useAppTheme();
   const [selected, setSelected] = useState<{ uri: string; isVideo: boolean } | null>(null);
   const [evidences, setEvidences] = useState<any[]>([]);
-  const [refreshKey, setRefreshKey] = useState(Date.now()); // 🔑 Fuerza recarga de imágenes
 
   const resolveEvidenceUri = (evidence: any) => {
     const raw = evidence?.url || evidence?.path || evidence?.uri || "";
@@ -57,7 +59,6 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
   useEffect(() => {
     if (report?.evidences?.length) {
       setEvidences(report.evidences);
-      setRefreshKey(Date.now()); // 🔁 Refresca imágenes cada vez que cambia el reporte
     } else {
       setEvidences([]);
     }
@@ -71,7 +72,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
 
   return (
     <View className="mt-3">
-      <Text className="text-[#6A5F3B] text-xs uppercase font-semibold tracking-wide mb-2">
+      <Text className="text-[#6A5F3B] dark:text-[#AAB9CD] text-xs uppercase font-semibold tracking-wide mb-2">
         Evidencias{evidences.length > 0 ? ` (${evidences.length})` : ""}
       </Text>
 
@@ -79,7 +80,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
       <View className="flex-row flex-wrap justify-between">
         {evidences.length > 0 ? (
           evidences.map((e, i) => {
-            const uri = `${resolveEvidenceUri(e)}?v=${refreshKey}`;
+            const uri = resolveEvidenceUri(e);
             const isVideo = isVideoEvidence(e);
             const thumbUri = isVideo ? resolveThumbUri(e, evidences) : "";
 
@@ -94,7 +95,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                 {isVideo ? (
                   // Un <Image> con un mp4 dentro sale como recuadro en blanco,
                   // por eso el poster va aparte y el mp4 solo se abre al tocar.
-                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] bg-[#20242B] items-center justify-center overflow-hidden">
+                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] dark:border-[#637A95] bg-[#20242B] items-center justify-center overflow-hidden">
                     {thumbUri ? (
                       <ExpoImage
                         source={{ uri: thumbUri }}
@@ -103,7 +104,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                         cachePolicy="memory-disk"
                         recyclingKey={thumbUri}
                       />
-                    ) : null}
+                    ) : <VideoPoster uri={uri} />}
 
                     <View
                       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
@@ -112,11 +113,8 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                       <MaterialCommunityIcons
                         name="play-circle"
                         size={44}
-                        color="rgba(255,255,255,0.92)"
+                        color={themeColor("rgba(255,255,255,0.92)")}
                       />
-                      {!thumbUri && (
-                        <Text className="text-[#C9CDD4] text-[11px] mt-1.5">Video</Text>
-                      )}
                     </View>
                   </View>
                 ) : (
@@ -124,7 +122,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                   // entiende className (NativeWind no lo mapea), y sin ancho ni
                   // alto la foto se dibujaba de 0 px, o sea invisible. Asi
                   // desaparecieron las fotos del detalle en la v3.2.4.
-                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] bg-[#F4F1E6] overflow-hidden">
+                  <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] dark:border-[#637A95] bg-[#F4F1E6] dark:bg-[#1C2D43] overflow-hidden">
                     <ExpoImage
                       key={`${uri}-${i}`}
                       source={{ uri }}
@@ -139,7 +137,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
             );
           })
         ) : (
-          <Text className="text-gray-500 text-center w-full mb-4 italic">
+          <Text className="text-gray-500 dark:text-[#AAB9CD] text-center w-full mb-4 italic">
             No hay evidencias registradas.
           </Text>
         )}

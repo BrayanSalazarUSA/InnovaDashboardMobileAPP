@@ -15,7 +15,7 @@ import {
   storeDeviceNameAsync,
 } from "../../utils/deviceIdentity";
 import { resolveApiBaseUrl } from "../../utils/apiBaseUrl";
-import { MONITOR_USER_ID } from "../../utils/monitorIdentity";
+import { useAuth } from "../_providers/AuthProvider";
 
 const API_URL = resolveApiBaseUrl();
 
@@ -23,6 +23,7 @@ async function registerTokenWithBackend(params: {
   token: string;
   deviceId: string;
   deviceName: string;
+  userId: number | string;
 }) {
   const response = await fetch(
     `${API_URL.replace(/\/$/, "")}/mobile/push-token`,
@@ -30,7 +31,7 @@ async function registerTokenWithBackend(params: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Userid: String(MONITOR_USER_ID),
+        Userid: String(params.userId),
       },
       body: JSON.stringify({
         expoPushToken: params.token,
@@ -107,6 +108,7 @@ function buildProtocolRoute(data?: NotificationPayload, notificationKey?: string
 }
 
 export default function PushNotificationCoordinator() {
+  const { user } = useAuth();
   const rootNavigationState = useRootNavigationState();
   const router = useRouter();
   const lastRegisteredIdentityRef = useRef<string | null>(null);
@@ -175,11 +177,11 @@ export default function PushNotificationCoordinator() {
   }, []);
 
   useEffect(() => {
-    if (!identityLoaded || !deviceId || !deviceName) {
+    if (!identityLoaded || !deviceId || !deviceName || !user) {
       return;
     }
 
-    const identityKey = `${deviceId}:${deviceName}`;
+    const identityKey = `${deviceId}:${deviceName}:${user.id}`;
     if (lastRegisteredIdentityRef.current === identityKey) {
       return;
     }
@@ -200,6 +202,7 @@ export default function PushNotificationCoordinator() {
             token,
             deviceId,
             deviceName,
+            userId: user.id,
           });
         }
 
@@ -257,7 +260,7 @@ export default function PushNotificationCoordinator() {
       receivedSubscription?.remove();
       responseSubscription?.remove();
     };
-  }, [deviceId, deviceName, identityLoaded, openProtocolFlow]);
+  }, [deviceId, deviceName, identityLoaded, openProtocolFlow, user]);
 
   useEffect(() => {
     if (!canNavigate || !pendingNotificationRef.current) {

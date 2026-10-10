@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { Platform, Text, TextInput, TouchableOpacity, View } from "react-native";
@@ -30,6 +31,7 @@ export default function CameraFollowingItem({
   onRemove,
   showRemove,
 }: Props) {
+  const { themeColor, dark } = useAppTheme();
   const [pickerVisible, setPickerVisible] = useState(false);
 
   const handleConfirm = (date: Date) => {
@@ -40,16 +42,16 @@ export default function CameraFollowingItem({
   };
 
   return (
-    <View className="bg-[#fffbe6] border border-[#F2DEA2] rounded-2xl px-4 py-3 mb-3">
+    <View className="bg-[#fffbe6] dark:bg-[#0C1422] border border-[#F2DEA2] dark:border-[#637A95] rounded-2xl px-4 py-3 mb-3">
       {/* Header */}
       <View className="flex-row justify-between items-center mb-3">
-        <Text className="text-[#A67C00] font-semibold">Cámara #{index + 1}</Text>
+        <Text className="text-[#A67C00] dark:text-[#E0B035] font-semibold">Cámara #{index + 1}</Text>
         {showRemove && (
           <TouchableOpacity
             onPress={onRemove}
             className="flex-row items-center"
           >
-            <MaterialCommunityIcons name="trash-can-outline" size={20} color="#E53E3E" />
+            <MaterialCommunityIcons name="trash-can-outline" size={20} color={themeColor("#E53E3E")} />
           </TouchableOpacity>
         )}
       </View>
@@ -62,8 +64,8 @@ export default function CameraFollowingItem({
             value={cameraValue}
             onChangeText={onCameraChange}
             placeholder="Cámara 01"
-            placeholderTextColor="#bfa86a"
-            className="bg-white px-3 py-2.5 rounded-xl border border-[#F2DEA2] text-gray-800 font-medium"
+            placeholderTextColor={themeColor("#bfa86a")}
+            className="bg-white dark:bg-[#152238] px-3 py-2.5 rounded-xl border border-[#F2DEA2] dark:border-[#637A95] text-gray-800 dark:text-[#E8EDF5] font-medium"
           />
         </View>
 
@@ -73,34 +75,36 @@ export default function CameraFollowingItem({
             value={descriptionValue}
             onChangeText={onDescriptionChange}
             placeholder="Descripción"
-            placeholderTextColor="#bfa86a"
-            className="bg-white px-3 py-2.5 rounded-xl border border-[#F2DEA2] text-gray-800 font-medium"
+            placeholderTextColor={themeColor("#bfa86a")}
+            className="bg-white dark:bg-[#152238] px-3 py-2.5 rounded-xl border border-[#F2DEA2] dark:border-[#637A95] text-gray-800 dark:text-[#E8EDF5] font-medium"
           />
         </View>
 
         {/* Hora */}
         <TouchableOpacity
           onPress={() => setPickerVisible(true)}
-          className="bg-[#fff] border border-[#F2DEA2] rounded-xl p-2.5 flex-row items-center justify-center w-16"
+          className="bg-[#fff] dark:bg-[#152238] border border-[#F2DEA2] dark:border-[#637A95] rounded-xl p-2.5 flex-row items-center justify-center w-16"
           activeOpacity={0.8}
         >
           <MaterialCommunityIcons
             name="clock-outline"
             size={22}
-            color="#A67C00"
+            color={themeColor("#A67C00")}
           />
         </TouchableOpacity>
       </View>
 
       {/* Hora seleccionada (debajo si existe) */}
       {timeValue ? (
-        <Text className="text-[#A67C00] text-sm mt-1 ml-auto">
+        <Text className="text-[#A67C00] dark:text-[#E0B035] text-sm mt-1 ml-auto">
           ⏰ {timeValue}
         </Text>
       ) : null}
 
       {/* Time picker modal */}
       <DateTimePickerModal
+        isDarkModeEnabled={dark}
+        themeVariant={dark ? "dark" : "light"}
         isVisible={pickerVisible}
         mode="time"
         onConfirm={handleConfirm}

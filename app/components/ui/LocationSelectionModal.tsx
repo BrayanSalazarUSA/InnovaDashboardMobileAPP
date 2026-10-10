@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import React from "react";
 import {
   Modal,
@@ -36,6 +37,7 @@ export default function LocationSelectionModal({
   setSelectedFloor,
   confirmLocation,
 }: Props) {
+  const { themeStyle, dark } = useAppTheme();
   return (
    
 <Modal
@@ -54,41 +56,42 @@ export default function LocationSelectionModal({
     />
 
     {/* Contenido del modal */}
-    <View className="bg-white rounded-2xl p-5">
+    <View className="bg-white dark:bg-[#152238] rounded-2xl p-5">
 
-      <Text className="text-lg font-bold text-center mb-4 text-[#A67C00]">
+      <Text className="text-lg font-bold text-center mb-4 text-[#A67C00] dark:text-[#E0B035]">
         Selecciona ubicación
       </Text>
 
       {/* Selector edificio */}
       <View className="mb-4">
-        <Text className="font-semibold text-[#A67C00] mb-1">
+        <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">
           Edificio o zona
         </Text>
 
         <DropDownPicker
+          theme={dark ? "DARK" : "LIGHT"}
           open={openBuilding}
           setOpen={setOpenBuilding}
           value={selectedBuilding}
           setValue={setSelectedBuilding}
           items={filteredBuildings}
           placeholder="Selecciona edificio o zona"
-          style={{
+          style={themeStyle({
             borderWidth: 1,
             borderColor: "#F2DEA2",
             backgroundColor: "#fffbe6",
             borderRadius: 12,
             minHeight: 45,
-          }}
-          dropDownContainerStyle={{
+          })}
+          dropDownContainerStyle={themeStyle({
             borderColor: "#F2DEA2",
             backgroundColor: "#fffbe6",
             borderRadius: 12,
-          }}
-          textStyle={{
+          })}
+          textStyle={themeStyle({
             color: "#4a4a4a",
             fontSize: 15,
-          }}
+          })}
           listMode="SCROLLVIEW"
           zIndex={2000}
         />
@@ -97,9 +100,10 @@ export default function LocationSelectionModal({
       {/* Selector piso */}
       {selectedBuilding && (
         <View className="mb-4">
-          <Text className="font-semibold text-[#A67C00] mb-1">Piso</Text>
+          <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">Piso</Text>
 
           <DropDownPicker
+          theme={dark ? "DARK" : "LIGHT"}
             open={openFloor}
             setOpen={setOpenFloor}
             value={selectedFloor}
@@ -110,22 +114,22 @@ export default function LocationSelectionModal({
               value: i + 1,
             }))}
             placeholder="Selecciona piso"
-            style={{
+            style={themeStyle({
               borderWidth: 1,
               borderColor: "#F2DEA2",
               backgroundColor: "#fffbe6",
               borderRadius: 12,
               minHeight: 45,
-            }}
-            dropDownContainerStyle={{
+            })}
+            dropDownContainerStyle={themeStyle({
               borderColor: "#F2DEA2",
               backgroundColor: "#fffbe6",
               borderRadius: 12,
-            }}
-            textStyle={{
+            })}
+            textStyle={themeStyle({
               color: "#4a4a4a",
               fontSize: 15,
-            }}
+            })}
             listMode="SCROLLVIEW"
             zIndex={1000}
           />
@@ -135,7 +139,7 @@ export default function LocationSelectionModal({
       {/* Botones */}
       <View className="flex-row justify-between mt-4">
         <TouchableOpacity onPress={onClose}>
-          <Text className="text-[#E53E3E] font-semibold text-base">
+          <Text className="text-[#E53E3E] dark:text-[#FFA7A7] font-semibold text-base">
             Cancelar
           </Text>
         </TouchableOpacity>

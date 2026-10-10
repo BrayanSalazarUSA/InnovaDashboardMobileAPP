@@ -2,7 +2,7 @@
   "expo": {
     "name": "Innova Dashboard App",
     "slug": "pending-reports-mobile",
-    "version": "3.3.3",
+    "version": "3.4.2",
     "orientation": "portrait",
     "icon": "./assets/images/logo-innova.png",
     "scheme": "pendingreportsmobile",
@@ -23,7 +23,7 @@
       "package": "com.vinixius99.pendingreportsmobile",
       "googleServicesFile": "./config/google-services.json",
       "googleMapsApiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc",
-      "versionCode": 30303,
+      "versionCode": 30402,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc"
@@ -76,13 +76,14 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Innova necesita acceso para guardar las evidencias en tu galería.",
-          "savePhotosPermission": "Innova guarda las evidencias del monitoreo en tu galería.",
+          "photosPermission": "Innova necesita acceso para guardar las evidencias en tu galer\u00eda.",
+          "savePhotosPermission": "Innova guarda las evidencias del monitoreo en tu galer\u00eda.",
           "isAccessMediaLocationEnabled": false
         }
       ],
       "./plugins/withReleaseSigning",
-      "./plugins/withLargeHeap"
+      "./plugins/withLargeHeap",
+      "./plugins/withSilentVideo"
     ],
     "experiments": {
       "typedRoutes": true,

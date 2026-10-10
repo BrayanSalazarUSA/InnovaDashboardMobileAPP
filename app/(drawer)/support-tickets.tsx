@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { ApiService } from "@/services/api";
 import {
   SupportTicketCategory,
@@ -22,7 +23,9 @@ import {
   View,
 } from "react-native";
 
+import UserAvatar from "../components/common/UserAvatar";
 import AppVersionFooter from "../_components/AppVersionFooter";
+import { useAuth } from "../_providers/AuthProvider";
 import { recordDiagnostic } from "../../utils/diagnostics";
 import type { ReportImage } from "./new";
 import ImageUploader from "../components/ui/ImageUploader";
@@ -40,7 +43,7 @@ type SupportTicket = {
   category: SupportTicketCategory;
   status: string;
   property?: { id: number; name: string };
-  reportedBy?: { id: number; name: string };
+  reportedBy?: { id: number; name: string; image?: string };
   assignedTo?: { id: number; name: string };
   createdAt?: string;
   updatedAt?: string;
@@ -120,24 +123,6 @@ function formatDate(value?: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function initials(name?: string) {
-  const value = name?.trim();
-  if (!value) return "S";
-  return value
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-}
-
-function AvatarBadge({ name }: { name?: string }) {
-  return (
-    <View className="w-7 h-7 rounded-full bg-[#FFF4CC] border border-[#E8D89B] items-center justify-center">
-      <Text className="text-[#8A6E28] text-xs font-bold">{initials(name)}</Text>
-    </View>
-  );
 }
 
 function canEditTicket(ticket?: SupportTicket | null) {
@@ -271,6 +256,7 @@ function CopyButton({
   text?: string;
   onCopied?: () => void;
 }) {
+  const { themeColor } = useAppTheme();
   if (!text?.trim()) return null;
 
   return (
@@ -279,9 +265,9 @@ function CopyButton({
         await copyText(text);
         onCopied?.();
       }}
-      className="w-8 h-8 rounded-full bg-gray-50 border border-gray-200 items-center justify-center"
+      className="w-8 h-8 rounded-full bg-gray-50 dark:bg-[#152238] border border-gray-200 dark:border-[#637A95] items-center justify-center"
     >
-      <Ionicons name="copy-outline" size={15} color="#6B7280" />
+      <Ionicons name="copy-outline" size={15} color={themeColor("#6B7280")} />
     </TouchableOpacity>
   );
 }
@@ -293,6 +279,7 @@ function FeedbackModal({
   feedback: FeedbackState | null;
   onClose: () => void;
 }) {
+  const { themeStyle, themeColor } = useAppTheme();
   return (
     <Modal
       visible={Boolean(feedback)}
@@ -303,14 +290,14 @@ function FeedbackModal({
     >
       <View
         className="flex-1 justify-center px-6"
-        style={{ backgroundColor: "rgba(15, 23, 42, 0.35)" }}
+        style={themeStyle({ backgroundColor: "rgba(15, 23, 42, 0.35)" })}
       >
         <AdaptiveMotionView
           from={{ opacity: 0, scale: 0.94, translateY: 14 }}
           animate={{ opacity: 1, scale: 1, translateY: 0 }}
           transition={{ type: "timing", duration: 240 }}
         >
-          <View className="overflow-hidden rounded-[30px] border border-[#E8D39B] bg-white">
+          <View className="overflow-hidden rounded-[30px] border border-[#E8D39B] dark:border-[#637A95] bg-white dark:bg-[#152238]">
             <LinearGradient
               colors={["#FFF9E8", "#FFFFFF"]}
               start={{ x: 0, y: 0 }}
@@ -318,18 +305,18 @@ function FeedbackModal({
               style={{ padding: 24 }}
             >
               <View className="items-center">
-                <View className="w-20 h-20 rounded-[26px] bg-[#ECFDF5] items-center justify-center border border-[#BBF7D0]">
-                  <Ionicons name="checkmark" size={42} color="#16A34A" />
+                <View className="w-20 h-20 rounded-[26px] bg-[#ECFDF5] dark:bg-[#0C1422] items-center justify-center border border-[#BBF7D0] dark:border-[#637A95]">
+                  <Ionicons name="checkmark" size={42} color={themeColor("#16A34A")} />
                 </View>
-                <Text className="text-[26px] leading-[30px] font-semibold text-[#111827] text-center mt-5">
+                <Text className="text-[26px] leading-[30px] font-semibold text-[#111827] dark:text-[#E8EDF5] text-center mt-5">
                   {feedback?.title}
                 </Text>
-                <Text className="text-[#5B6472] text-base text-center mt-3 leading-6">
+                <Text className="text-[#5B6472] dark:text-[#AAB9CD] text-base text-center mt-3 leading-6">
                   {feedback?.message}
                 </Text>
-                <View className="mt-4 rounded-full bg-[#ECFDF5] px-4 py-2 flex-row items-center">
-                  <Ionicons name="sparkles-outline" size={16} color="#166534" />
-                  <Text className="text-[#166534] font-medium ml-2">
+                <View className="mt-4 rounded-full bg-[#ECFDF5] dark:bg-[#0C1422] px-4 py-2 flex-row items-center">
+                  <Ionicons name="sparkles-outline" size={16} color={themeColor("#166534")} />
+                  <Text className="text-[#166534] dark:text-[#8BDBAF] font-medium ml-2">
                     {feedback?.badge || "Accion confirmada"}
                   </Text>
                 </View>
@@ -365,6 +352,8 @@ function FeedbackModal({
 }
 
 export default function SupportTicketsScreen() {
+  const { themeColor } = useAppTheme();
+  const { user } = useAuth();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [properties, setProperties] = useState<any[]>([]);
   const [monitors, setMonitors] = useState<any[]>([]);
@@ -395,7 +384,9 @@ export default function SupportTicketsScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [propertyId, setPropertyId] = useState("");
-  const [reportedById, setReportedById] = useState<number | null>(null);
+  const [reportedById, setReportedById] = useState<number | null>(
+    user ? Number(user.id) : null,
+  );
   const [category, setCategory] =
     useState<SupportTicketCategory>("CAMERA_OFFLINE");
   const [images, setImages] = useState<ReportImage[]>([]);
@@ -403,7 +394,28 @@ export default function SupportTicketsScreen() {
   const [closeNote, setCloseNote] = useState("");
   const [actorAction, setActorAction] = useState<"update" | "close" | null>(null);
 
-  const selectedUserId = reportedById || selectedTicket?.reportedBy?.id || 1;
+  const selectedUserId = user?.id || reportedById || selectedTicket?.reportedBy?.id || 1;
+  const requestIdentity = useMemo(
+    () => ({ userId: selectedUserId, role: user?.roleName || "Monitor" }),
+    [selectedUserId, user?.roleName],
+  );
+  const availableMonitors = useMemo(() => {
+    if (!user) return monitors;
+    if (monitors.some((monitor) => String(monitor.id) === String(user.id))) {
+      return monitors;
+    }
+
+    return [
+      ...monitors,
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email || "",
+        image: user.image,
+        rol: { rolName: user.roleName },
+      },
+    ];
+  }, [monitors, user]);
 
   const loadCatalogs = useCallback(async () => {
     const [propertiesResult, monitorsResult] = await Promise.allSettled([
@@ -428,6 +440,7 @@ export default function SupportTicketsScreen() {
           page: 0,
           size: 1,
           userId: selectedUserId,
+          role: requestIdentity.role,
         }),
         SupportTicketsApi.list({
           category: categoryFilter,
@@ -435,12 +448,14 @@ export default function SupportTicketsScreen() {
           page: 0,
           size: 1,
           userId: selectedUserId,
+          role: requestIdentity.role,
         }),
         SupportTicketsApi.list({
           category: categoryFilter,
           page: 0,
           size: 1,
           userId: selectedUserId,
+          role: requestIdentity.role,
         }),
       ]);
 
@@ -461,7 +476,7 @@ export default function SupportTicketsScreen() {
     } catch {
       setCounts({ open: 0, closed: 0, all: 0 });
     }
-  }, [categoryFilter, selectedUserId]);
+  }, [categoryFilter, requestIdentity.role, selectedUserId]);
 
   const loadTickets = useCallback(async () => {
     try {
@@ -474,6 +489,7 @@ export default function SupportTicketsScreen() {
         status: "ALL",
         size: 40,
         userId: selectedUserId,
+        role: requestIdentity.role,
       });
       setTickets(response?.items || []);
       void loadCounts();
@@ -487,14 +503,15 @@ export default function SupportTicketsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [categoryFilter, loadCounts, selectedUserId, statusFilter]);
+  }, [categoryFilter, loadCounts, requestIdentity.role, selectedUserId, statusFilter]);
 
   const refreshSelectedTicket = useCallback(async () => {
     if (!selectedTicket?.id) return;
     try {
-      const detail = await SupportTicketsApi.detail(selectedTicket.id, {
-        userId: selectedTicket.reportedBy?.id || selectedUserId,
-      });
+      const detail = await SupportTicketsApi.detail(
+        selectedTicket.id,
+        requestIdentity,
+      );
       setSelectedTicket(detail);
     } catch (error) {
       recordDiagnostic({
@@ -503,7 +520,7 @@ export default function SupportTicketsScreen() {
         error,
       });
     }
-  }, [selectedTicket?.id, selectedTicket?.reportedBy?.id, selectedUserId]);
+  }, [requestIdentity, selectedTicket?.id]);
 
   const closeDetail = useCallback(() => {
     setDetailVisible(false);
@@ -543,7 +560,7 @@ export default function SupportTicketsScreen() {
     setTitle("");
     setDescription("");
     setPropertyId("");
-    setReportedById(null);
+    setReportedById(user ? Number(user.id) : null);
     setCategory("CAMERA_OFFLINE");
     setImages([]);
     setEditingTicket(null);
@@ -572,9 +589,7 @@ export default function SupportTicketsScreen() {
       setActorAction(null);
       setCloseDialogVisible(false);
       setDetailVisible(true);
-      const detail = await SupportTicketsApi.detail(ticket.id, {
-        userId: ticket.reportedBy?.id || selectedUserId,
-      });
+      const detail = await SupportTicketsApi.detail(ticket.id, requestIdentity);
       setSelectedTicket(detail);
     } catch (error) {
       recordDiagnostic({
@@ -590,7 +605,7 @@ export default function SupportTicketsScreen() {
     await openDetail(linkedTicket);
   };
 
-  const uploadImages = async (ticketId: number, userId: number | string | null) => {
+  const uploadImages = async (ticketId: number) => {
     let failed = 0;
     const localImages = images.filter((image) => !image.isRemote);
 
@@ -603,7 +618,7 @@ export default function SupportTicketsScreen() {
             type: "image/jpeg",
             name: `support_evidence_${index + 1}.jpg`,
           },
-          { userId },
+          requestIdentity,
         );
       } catch (error) {
         failed += 1;
@@ -619,14 +634,13 @@ export default function SupportTicketsScreen() {
   };
 
   const finishSubmit = async (payload: any, selectedRelationship?: any | null) => {
-    const numericReporterId = Number(payload.reportedById);
     let saved: SupportTicket;
 
     if (editingTicket) {
       saved = await SupportTicketsApi.update(
         editingTicket.id,
         { ...payload, priority: "MEDIUM" },
-        { userId: numericReporterId },
+        requestIdentity,
       );
     } else {
       saved = await SupportTicketsApi.create(
@@ -640,11 +654,11 @@ export default function SupportTicketsScreen() {
               aiRelationConfidence: selectedRelationship.confidence,
             }
           : payload,
-        { userId: numericReporterId },
+        requestIdentity,
       );
     }
 
-    const failed = await uploadImages(saved.id, numericReporterId);
+    const failed = await uploadImages(saved.id);
     setFormVisible(false);
     setSimilarVisible(false);
     setSimilarSuggestions([]);
@@ -689,7 +703,7 @@ export default function SupportTicketsScreen() {
 
       const suggestionsResponse = await SupportTicketsApi.suggestRelationships(
         payload,
-        { userId: numericReporterId },
+        requestIdentity,
       );
       const suggestions = suggestionsResponse?.suggestions || [];
 
@@ -717,9 +731,10 @@ export default function SupportTicketsScreen() {
   const previewSimilarTicket = async (suggestion: any) => {
     try {
       setSimilarPreview({ loading: true, ticketNumber: suggestion.ticketNumber });
-      const detail = await SupportTicketsApi.detail(suggestion.ticketId, {
-        userId: pendingPayload?.reportedById || selectedUserId,
-      });
+      const detail = await SupportTicketsApi.detail(
+        suggestion.ticketId,
+        requestIdentity,
+      );
       setSimilarPreview(detail);
     } catch {
       setSimilarPreview({
@@ -730,18 +745,13 @@ export default function SupportTicketsScreen() {
     }
   };
 
-  const requestActorForAction = (action: "update" | "close") => {
-    if (action === "update" && !activityMessage.trim()) return;
-    if (action === "close" && !closeNote.trim()) return;
-    setActorAction(action);
-  };
-
   const handleAddActivity = async (actorId: number) => {
     if (!selectedTicket || !activityMessage.trim()) return;
 
     try {
       setSaving(true);
       await SupportTicketsApi.addActivity(selectedTicket.id, activityMessage.trim(), {
+        ...requestIdentity,
         userId: actorId,
       });
       setActivityMessage("");
@@ -761,6 +771,7 @@ export default function SupportTicketsScreen() {
     try {
       setSaving(true);
       await SupportTicketsApi.close(selectedTicket.id, closeNote.trim(), {
+        ...requestIdentity,
         userId: actorId,
       });
       setCloseNote("");
@@ -775,6 +786,18 @@ export default function SupportTicketsScreen() {
     }
   };
 
+  const requestActorForAction = (action: "update" | "close") => {
+    if (action === "update" && !activityMessage.trim()) return;
+    if (action === "close" && !closeNote.trim()) return;
+    if (!user) return;
+
+    if (action === "update") {
+      void handleAddActivity(Number(user.id));
+    } else {
+      void handleClose(Number(user.id));
+    }
+  };
+
   const updateExistingTicketFromSuggestion = async (
     suggestion: any,
     closeAfterUpdate = false,
@@ -785,16 +808,16 @@ export default function SupportTicketsScreen() {
       setSaving(true);
       const message = `${pendingPayload.title}\n\n${pendingPayload.description}`;
       await SupportTicketsApi.addActivity(suggestion.ticketId, message, {
-        userId: pendingPayload.reportedById,
+        ...requestIdentity,
       });
 
-      const failed = await uploadImages(suggestion.ticketId, pendingPayload.reportedById);
+      const failed = await uploadImages(suggestion.ticketId);
 
       if (closeAfterUpdate) {
         await SupportTicketsApi.close(
           suggestion.ticketId,
           pendingPayload.description,
-          { userId: pendingPayload.reportedById },
+          requestIdentity,
         );
       }
 
@@ -827,28 +850,28 @@ export default function SupportTicketsScreen() {
     <TouchableOpacity
       onPress={() => openDetail(item)}
       activeOpacity={0.85}
-      className="bg-white rounded-xl border border-[#EFE2B7] p-4 mb-3"
+      className="bg-white dark:bg-[#152238] rounded-xl border border-[#EFE2B7] dark:border-[#637A95] p-4 mb-3"
     >
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1">
-          <Text className="text-[#A67C00] font-semibold">
+          <Text className="text-[#A67C00] dark:text-[#E0B035] font-semibold">
             {item.ticketNumber || `Caso #${item.id}`}
           </Text>
-          <Text className="text-gray-900 text-base font-semibold mt-1">
+          <Text className="text-gray-900 dark:text-[#E8EDF5] text-base font-semibold mt-1">
             {item.title}
           </Text>
-          <Text className="text-gray-600 mt-1" numberOfLines={2}>
+          <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1" numberOfLines={2}>
             {item.property?.name || "Sin propiedad"} - {categoryLabel(item.category)}
           </Text>
         </View>
         <View
           className={`px-2 py-1 rounded-full ${
-            item.closed ? "bg-gray-100" : "bg-[#EAF7EE]"
+            item.closed ? "bg-gray-100 dark:bg-[#0C1422]" : "bg-[#EAF7EE] dark:bg-[#0C1422]"
           }`}
         >
           <Text
             className={`text-xs font-semibold ${
-              item.closed ? "text-gray-600" : "text-[#1D7A3A]"
+              item.closed ? "text-gray-600 dark:text-[#AAB9CD]" : "text-[#1D7A3A] dark:text-[#8BDBAF]"
             }`}
           >
             {STATUS_LABELS[item.status] || item.status}
@@ -856,11 +879,11 @@ export default function SupportTicketsScreen() {
         </View>
       </View>
       <View className="flex-row items-center mt-3">
-        <Ionicons name="person-outline" size={14} color="#8A6E28" />
-        <Text className="text-xs text-gray-500 ml-1 flex-1">
+        <UserAvatar name={item.reportedBy?.name} image={item.reportedBy?.image} size={24} />
+        <Text className="text-xs text-gray-500 dark:text-[#AAB9CD] ml-1 flex-1">
           {item.reportedBy?.name || "Agente no asignado"}
         </Text>
-        <Text className="text-xs text-gray-400">{formatDate(item.updatedAt)}</Text>
+        <Text className="text-xs text-gray-400 dark:text-[#AAB9CD]">{formatDate(item.updatedAt)}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -884,8 +907,8 @@ export default function SupportTicketsScreen() {
 
     if (activities.length === 0 && links.length === 0) {
       return (
-        <View className="bg-white border border-[#EFE2B7] rounded-xl p-4">
-          <Text className="text-gray-500">
+        <View className="bg-white dark:bg-[#152238] border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-4">
+          <Text className="text-gray-500 dark:text-[#AAB9CD]">
             Aun no hay actualizaciones visibles para este caso.
           </Text>
         </View>
@@ -897,31 +920,31 @@ export default function SupportTicketsScreen() {
         {activities.map((activity, index) => (
           <View key={activity.id || `${activity.activityType}-${index}`} className="flex-row mb-3">
             <View className="items-center mr-3">
-              <View className="w-8 h-8 rounded-full bg-[#FFF4CC] items-center justify-center border border-[#E8D89B]">
+              <View className="w-8 h-8 rounded-full bg-[#FFF4CC] dark:bg-[#332B19] items-center justify-center border border-[#E8D89B] dark:border-[#637A95]">
                 <Ionicons
                   name={activityIcon(activity.activityType) as any}
                   size={17}
-                  color="#A67C00"
+                  color={themeColor("#A67C00")}
                 />
               </View>
               {index < activities.length - 1 && (
-                <View className="w-[1px] flex-1 bg-[#E8D89B] mt-1" />
+                <View className="w-[1px] flex-1 bg-[#E8D89B] dark:bg-[#332B19] mt-1" />
               )}
             </View>
-            <View className="flex-1 bg-white border border-[#EFE2B7] rounded-xl p-3">
+            <View className="flex-1 bg-white dark:bg-[#152238] border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-3">
               <View className="flex-row items-center mb-2">
-                <AvatarBadge name={activity.author?.name || "Sistema"} />
+                <UserAvatar name={activity.author?.name || "Sistema"} image={activity.author?.image} size={28} />
                 <View className="ml-2 flex-1">
-                  <Text className="text-gray-800 font-semibold">
+                  <Text className="text-gray-800 dark:text-[#E8EDF5] font-semibold">
                     {activity.author?.name || "Sistema"}
                   </Text>
-                  <Text className="text-gray-400 text-xs">
+                  <Text className="text-gray-400 dark:text-[#AAB9CD] text-xs">
                     {formatDate(activity.createdAt)}
                   </Text>
                 </View>
               </View>
               <View className="flex-row items-start">
-                <Text selectable className="text-gray-900 font-semibold flex-1 pr-2">
+                <Text selectable className="text-gray-900 dark:text-[#E8EDF5] font-semibold flex-1 pr-2">
                   {translatedActivityTitle(activity)}
                 </Text>
                 <CopyButton
@@ -936,7 +959,7 @@ export default function SupportTicketsScreen() {
                 />
               </View>
               {!!translatedActivityDescription(activity) && (
-                <Text selectable className="text-gray-600 mt-1">
+                <Text selectable className="text-gray-600 dark:text-[#AAB9CD] mt-1">
                   {translatedActivityDescription(activity)}
                 </Text>
               )}
@@ -948,8 +971,8 @@ export default function SupportTicketsScreen() {
                       onPress={() => openLinkedTicket(link.linkedTicket)}
                       className="flex-row items-center py-1"
                     >
-                      <Ionicons name="link-outline" size={14} color="#006bb3" />
-                      <Text className="text-[#006bb3] ml-1 font-semibold">
+                      <Ionicons name="link-outline" size={14} color={themeColor("#006bb3")} />
+                      <Text className="text-[#006bb3] dark:text-[#7CC4FF] ml-1 font-semibold">
                         {link.linkedTicket?.ticketNumber || `Caso #${link.linkedTicket?.id}`}
                       </Text>
                     </TouchableOpacity>
@@ -970,32 +993,32 @@ export default function SupportTicketsScreen() {
     return (
       <View className="mb-5">
         <View className="flex-row items-center mb-2">
-          <Ionicons name="link-outline" size={18} color="#A67C00" />
-          <Text className="font-semibold text-gray-900 ml-2">
+          <Ionicons name="link-outline" size={18} color={themeColor("#A67C00")} />
+          <Text className="font-semibold text-gray-900 dark:text-[#E8EDF5] ml-2">
             Casos vinculados
           </Text>
         </View>
-        <View className="bg-white border border-[#EFE2B7] rounded-xl overflow-hidden">
+        <View className="bg-white dark:bg-[#152238] border border-[#EFE2B7] dark:border-[#637A95] rounded-xl overflow-hidden">
           {links.map((link, index) => {
             const ticket = link.linkedTicket;
             return (
               <TouchableOpacity
                 key={link.id || ticket?.id || index}
                 onPress={() => openLinkedTicket(ticket)}
-                className={`p-4 ${index < links.length - 1 ? "border-b border-[#F0E7CE]" : ""}`}
+                className={`p-4 ${index < links.length - 1 ? "border-b border-[#F0E7CE] dark:border-[#637A95]" : ""}`}
               >
                 <View className="flex-row items-start">
-                  <View className="w-9 h-9 rounded-full bg-[#FFF4CC] items-center justify-center border border-[#E8D89B] mr-3">
-                    <Ionicons name="git-branch-outline" size={18} color="#A67C00" />
+                  <View className="w-9 h-9 rounded-full bg-[#FFF4CC] dark:bg-[#332B19] items-center justify-center border border-[#E8D89B] dark:border-[#637A95] mr-3">
+                    <Ionicons name="git-branch-outline" size={18} color={themeColor("#A67C00")} />
                   </View>
                   <View className="flex-1">
-                    <Text className="text-[#006bb3] font-bold">
+                    <Text className="text-[#006bb3] dark:text-[#7CC4FF] font-bold">
                       {ticket?.ticketNumber || `Caso #${ticket?.id || ""}`}
                     </Text>
-                    <Text className="text-gray-900 font-semibold mt-1">
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold mt-1">
                       {ticket?.title || "Caso relacionado"}
                     </Text>
-                    <Text className="text-gray-500 mt-1">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] mt-1">
                       {link.relationType === "DUPLICATE"
                         ? "Marcado como duplicado"
                         : link.relationType === "FOLLOW_UP"
@@ -1003,13 +1026,13 @@ export default function SupportTicketsScreen() {
                           : "Relacionado con este caso"}
                     </Text>
                     <View className="flex-row items-center mt-3">
-                      <AvatarBadge name={link.createdBy?.name || "Sistema"} />
-                      <Text className="text-gray-500 text-xs ml-2 flex-1">
+                      <UserAvatar name={link.createdBy?.name || "Sistema"} image={link.createdBy?.image} size={28} />
+                      <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs ml-2 flex-1">
                         Vinculado por {link.createdBy?.name || "Sistema"} - {formatDate(link.createdAt)}
                       </Text>
                     </View>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+                  <Ionicons name="chevron-forward" size={20} color={themeColor("#9CA3AF")} />
                 </View>
               </TouchableOpacity>
             );
@@ -1029,8 +1052,8 @@ export default function SupportTicketsScreen() {
     return (
       <View className="mt-4">
         <View className="flex-row items-center justify-between mb-2">
-          <Text className="text-gray-900 font-semibold">Evidencia visual</Text>
-          <Text className="text-gray-500 text-xs">
+          <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold">Evidencia visual</Text>
+          <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs">
             {previews.length} foto{previews.length === 1 ? "" : "s"}
           </Text>
         </View>
@@ -1043,7 +1066,7 @@ export default function SupportTicketsScreen() {
             <TouchableOpacity
               key={preview.id}
               activeOpacity={0.88}
-              className={`${index === 0 ? "" : "ml-3"} rounded-2xl overflow-hidden border border-[#F0E7CE] bg-[#FFFDF6]`}
+              className={`${index === 0 ? "" : "ml-3"} rounded-2xl overflow-hidden border border-[#F0E7CE] dark:border-[#637A95] bg-[#FFFDF6] dark:bg-[#152238]`}
               onPress={() => setSelectedEvidence({ uri: preview.uri, name: preview.name })}
             >
               <Image
@@ -1060,7 +1083,7 @@ export default function SupportTicketsScreen() {
   };
 
   return (
-    <View className="flex-1 bg-[#F9F7F1] p-4">
+    <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] p-4">
       <FeedbackModal feedback={feedback} onClose={() => setFeedback(null)} />
 
       <Modal
@@ -1075,7 +1098,7 @@ export default function SupportTicketsScreen() {
             onPress={() => setSelectedEvidence(null)}
             className="absolute top-12 right-5 z-10 w-11 h-11 rounded-full bg-black/50 items-center justify-center"
           >
-            <Ionicons name="close" size={28} color="#FFFFFF" />
+            <Ionicons name="close" size={28} color={themeColor("#FFFFFF")} />
           </TouchableOpacity>
           {selectedEvidence?.uri ? (
             <Image
@@ -1094,18 +1117,18 @@ export default function SupportTicketsScreen() {
         onRequestClose={() => setGuideVisible(false)}
       >
         <View className="flex-1 bg-black/40 justify-center px-5">
-          <View className="bg-white rounded-2xl p-5 max-h-[82%]">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-5 max-h-[82%]">
             <View className="flex-row items-start justify-between mb-4">
               <View className="flex-1 pr-3">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-xl font-bold text-gray-900 dark:text-[#E8EDF5]">
                   Guia rapida de soporte
                 </Text>
-                <Text className="text-gray-600 mt-1">
+                <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1">
                   Usa esta guia para decidir que hacer con cada caso.
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setGuideVisible(false)}>
-                <Ionicons name="close" size={24} color="#111827" />
+                <Ionicons name="close" size={24} color={themeColor("#111827")} />
               </TouchableOpacity>
             </View>
 
@@ -1120,18 +1143,18 @@ export default function SupportTicketsScreen() {
                   onPress={() => setGuideSection(section.key as typeof guideSection)}
                   className={`flex-row items-center rounded-xl border px-3 py-3 mb-2 ${
                     guideSection === section.key
-                      ? "bg-[#FFF8E1] border-[#E8D89B]"
-                      : "bg-gray-50 border-gray-200"
+                      ? "bg-[#FFF8E1] dark:bg-[#0C1422] border-[#E8D89B] dark:border-[#637A95]"
+                      : "bg-gray-50 dark:bg-[#152238] border-gray-200 dark:border-[#637A95]"
                   }`}
                 >
                   <Ionicons
                     name={section.icon as any}
                     size={18}
-                    color={guideSection === section.key ? "#A67C00" : "#6B7280"}
+                    color={themeColor(guideSection === section.key ? "#A67C00" : "#6B7280")}
                   />
                   <Text
                     className={`ml-2 font-bold ${
-                      guideSection === section.key ? "text-[#8A6E28]" : "text-gray-600"
+                      guideSection === section.key ? "text-[#8A6E28] dark:text-[#E0B035]" : "text-gray-600 dark:text-[#AAB9CD]"
                     }`}
                   >
                     {section.label}
@@ -1159,21 +1182,21 @@ export default function SupportTicketsScreen() {
                       text: "Ejemplo: IT confirma que las camaras volvieron o el cliente confirma solucion.",
                     },
                   ].map((item) => (
-                    <View key={item.title} className="bg-[#FFFDF6] border border-[#F0E7CE] rounded-xl p-3 mb-2">
-                      <Text className="text-gray-900 font-bold">{item.title}</Text>
-                      <Text className="text-gray-600 mt-1 leading-5">{item.text}</Text>
+                    <View key={item.title} className="bg-[#FFFDF6] dark:bg-[#152238] border border-[#F0E7CE] dark:border-[#637A95] rounded-xl p-3 mb-2">
+                      <Text className="text-gray-900 dark:text-[#E8EDF5] font-bold">{item.title}</Text>
+                      <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1 leading-5">{item.text}</Text>
                     </View>
                   ))}
                 </View>
               )}
 
               {guideSection === "updates" && (
-                <View className="mt-2 bg-[#F7FAFF] border border-[#DCE7F7] rounded-xl p-3">
-                  <Text className="text-[#1F5F99] font-bold">Como saber en que va</Text>
-                  <Text className="text-gray-600 mt-2 leading-5">
+                <View className="mt-2 bg-[#F7FAFF] dark:bg-[#152238] border border-[#DCE7F7] dark:border-[#637A95] rounded-xl p-3">
+                  <Text className="text-[#1F5F99] dark:text-[#7CC4FF] font-bold">Como saber en que va</Text>
+                  <Text className="text-gray-600 dark:text-[#AAB9CD] mt-2 leading-5">
                     Abre el caso y revisa Linea de tiempo. Alli veras si IT agrego una actualizacion, si se envio correo, si cambio el estado, si se asigno a Sunny o si se vinculo con otro caso.
                   </Text>
-                  <Text className="text-gray-600 mt-2 leading-5">
+                  <Text className="text-gray-600 dark:text-[#AAB9CD] mt-2 leading-5">
                     Si tu equipo tiene informacion nueva, usa Agregar actualizacion. Eso no cierra el caso: solo deja trazabilidad para IT.
                   </Text>
                 </View>
@@ -1191,17 +1214,17 @@ export default function SupportTicketsScreen() {
                     <View key={state} className="flex-row mb-3">
                       <View className="w-2.5 h-2.5 rounded-full bg-[#C9A13B] mt-2 mr-3" />
                       <View className="flex-1">
-                        <Text className="text-gray-900 font-bold">{state}</Text>
-                        <Text className="text-gray-600 leading-5">{meaning}</Text>
+                        <Text className="text-gray-900 dark:text-[#E8EDF5] font-bold">{state}</Text>
+                        <Text className="text-gray-600 dark:text-[#AAB9CD] leading-5">{meaning}</Text>
                       </View>
                     </View>
                   ))}
                 </View>
               )}
 
-              <View className="bg-[#F7FAFF] border border-[#DCE7F7] rounded-xl p-3 mt-1">
-                <Text className="text-[#1F5F99] font-semibold">Regla simple</Text>
-                <Text className="text-gray-600 mt-1 leading-5">
+              <View className="bg-[#F7FAFF] dark:bg-[#152238] border border-[#DCE7F7] dark:border-[#637A95] rounded-xl p-3 mt-1">
+                <Text className="text-[#1F5F99] dark:text-[#7CC4FF] font-semibold">Regla simple</Text>
+                <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1 leading-5">
                   Si es el mismo problema, actualiza o vincula. Si ya se soluciono, cierra. Si es otro problema distinto, crea un caso aparte.
                 </Text>
               </View>
@@ -1210,23 +1233,23 @@ export default function SupportTicketsScreen() {
         </View>
       </Modal>
 
-      <View className="flex-row items-center bg-white rounded-xl px-4 py-1 shadow mb-3">
-        <Ionicons name="search" size={20} color="#8A6E28" style={{ marginRight: 8 }} />
+      <View className="flex-row items-center bg-white dark:bg-[#152238] rounded-xl px-4 py-1 shadow mb-3">
+        <Ionicons name="search" size={20} color={themeColor("#8A6E28")} style={{ marginRight: 8 }} />
         <TextInput
           placeholder="Buscar casos..."
           value={search}
           onChangeText={setSearch}
           onSubmitEditing={loadTickets}
-          className="flex-1 text-gray-800"
+          className="flex-1 text-gray-800 dark:text-[#E8EDF5]"
         />
         <TouchableOpacity onPress={loadTickets}>
-          <Ionicons name="refresh" size={20} color="#8A6E28" />
+          <Ionicons name="refresh" size={20} color={themeColor("#8A6E28")} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => setGuideVisible(true)}
-          className="ml-3 w-8 h-8 rounded-full bg-[#FFF8E1] border border-[#E8D89B] items-center justify-center"
+          className="ml-3 w-8 h-8 rounded-full bg-[#FFF8E1] dark:bg-[#0C1422] border border-[#E8D89B] dark:border-[#637A95] items-center justify-center"
         >
-          <Ionicons name="information-circle-outline" size={20} color="#8A6E28" />
+          <Ionicons name="information-circle-outline" size={20} color={themeColor("#8A6E28")} />
         </TouchableOpacity>
       </View>
 
@@ -1242,16 +1265,16 @@ export default function SupportTicketsScreen() {
             key={status.value}
             onPress={() => setStatusFilter(status.value)}
             className={`mr-2 px-3 py-1.5 rounded-full border flex-row items-center ${
-              statusFilter === status.value ? "bg-[#C9A13B] border-[#C9A13B]" : "bg-white border-[#EFE2B7]"
+              statusFilter === status.value ? "bg-[#C9A13B] border-[#C9A13B] dark:border-[#A78A46]" : "bg-white dark:bg-[#152238] border-[#EFE2B7] dark:border-[#637A95]"
             }`}
           >
             <Ionicons
               name={status.icon}
               size={15}
-              color={statusFilter === status.value ? "#fff" : "#8A6E28"}
+              color={themeColor(statusFilter === status.value ? "#fff" : "#8A6E28")}
               style={{ marginRight: 5 }}
             />
-            <Text className={`text-sm ${statusFilter === status.value ? "text-white font-semibold" : "text-[#8A6E28] font-medium"}`}>
+            <Text className={`text-sm ${statusFilter === status.value ? "text-white font-semibold" : "text-[#8A6E28] dark:text-[#E0B035] font-medium"}`}>
               {status.label} ({statusCount(status.value)})
             </Text>
           </TouchableOpacity>
@@ -1260,13 +1283,13 @@ export default function SupportTicketsScreen() {
       </View>
 
       <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-[#1C1C1C] font-semibold text-lg">
+        <Text className="text-[#1C1C1C] dark:text-[#E8EDF5] font-semibold text-lg">
           Casos de Soporte ({filteredTickets.length})
         </Text>
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#C9A13B" style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color={themeColor("#C9A13B")} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={filteredTickets}
@@ -1277,7 +1300,7 @@ export default function SupportTicketsScreen() {
           refreshing={loading}
           onRefresh={loadTickets}
           ListEmptyComponent={
-            <Text className="text-center text-gray-500 mt-10">
+            <Text className="text-center text-gray-500 dark:text-[#AAB9CD] mt-10">
               No hay casos con estos filtros.
             </Text>
           }
@@ -1291,28 +1314,28 @@ export default function SupportTicketsScreen() {
           activeOpacity={0.9}
           className="bg-[#006bb3] rounded-2xl py-4 flex-row items-center justify-center shadow-lg"
         >
-          <Ionicons name="add-circle-outline" size={20} color="white" style={{ marginRight: 8 }} />
+          <Ionicons name="add-circle-outline" size={20} color={themeColor("white")} style={{ marginRight: 8 }} />
           <Text className="text-white font-semibold text-base">Agregar Caso</Text>
         </TouchableOpacity>
       </View>
 
       <Modal visible={formVisible} animationType="slide" onRequestClose={() => setFormVisible(false)}>
-        <ScrollView className="flex-1 bg-[#F9F7F1] px-4 pt-5" contentContainerStyle={{ paddingBottom: 60 }}>
+        <ScrollView className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] px-4 pt-5" contentContainerStyle={{ paddingBottom: 60 }}>
           <View className="flex-row items-center justify-between mb-5">
-            <Text className="text-2xl font-bold text-gray-900">
+            <Text className="text-2xl font-bold text-gray-900 dark:text-[#E8EDF5]">
               {editingTicket ? "Editar caso" : "Agregar caso"}
             </Text>
             <TouchableOpacity onPress={() => setFormVisible(false)}>
-              <Ionicons name="close" size={28} color="#1C1C1C" />
+              <Ionicons name="close" size={28} color={themeColor("#1C1C1C")} />
             </TouchableOpacity>
           </View>
 
-          <Text className="font-semibold text-[#A67C00] mb-1">Titulo</Text>
+          <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">Titulo</Text>
           <TextInput
             value={title}
             onChangeText={setTitle}
             placeholder="Ej: Camaras offline en lobby"
-            className="border border-[#F2DEA2] rounded-xl bg-white px-4 py-3 mb-4 text-gray-800"
+            className="border border-[#F2DEA2] dark:border-[#637A95] rounded-xl bg-white dark:bg-[#152238] px-4 py-3 mb-4 text-gray-800 dark:text-[#E8EDF5]"
           />
 
           <PropertyPicker
@@ -1324,22 +1347,28 @@ export default function SupportTicketsScreen() {
 
           <MonitorPicker
             label="Agente que reporta"
-            monitors={monitors}
+            monitors={availableMonitors}
             selectedId={reportedById}
             onSelect={setReportedById}
+            disabled={Boolean(user)}
+            helperText={
+              editingTicket
+                ? "El agente original se conserva al editar."
+                : "Se completa con la persona que inició sesión."
+            }
           />
 
-          <Text className="font-semibold text-[#A67C00] mb-2">Categoria</Text>
+          <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-2">Categoria</Text>
           <View className="flex-row flex-wrap mb-4">
             {CATEGORIES.filter((item) => item.value !== "ALL").map((item) => (
               <TouchableOpacity
                 key={item.value}
                 onPress={() => setCategory(item.value as SupportTicketCategory)}
                 className={`mr-2 mb-2 px-3 py-2 rounded-full border ${
-                  category === item.value ? "bg-[#C9A13B] border-[#C9A13B]" : "bg-white border-[#EFE2B7]"
+                  category === item.value ? "bg-[#C9A13B] border-[#C9A13B] dark:border-[#A78A46]" : "bg-white dark:bg-[#152238] border-[#EFE2B7] dark:border-[#637A95]"
                 }`}
               >
-                <Text className={category === item.value ? "text-white font-semibold" : "text-[#8A6E28]"}>
+                <Text className={category === item.value ? "text-white font-semibold" : "text-[#8A6E28] dark:text-[#E0B035]"}>
                   {item.label}
                 </Text>
               </TouchableOpacity>
@@ -1351,7 +1380,7 @@ export default function SupportTicketsScreen() {
             value={description}
             onChange={setDescription}
             placeholder="Describe que esta pasando y desde cuando..."
-            icon={<MaterialCommunityIcons name="note-text-outline" size={22} color="#A67C00" />}
+            icon={<MaterialCommunityIcons name="note-text-outline" size={22} color={themeColor("#A67C00")} />}
           />
 
           <ImageUploader
@@ -1362,7 +1391,7 @@ export default function SupportTicketsScreen() {
             onRemoveRemoteImage={async (image) => {
               if (!editingTicket || !image.id) return;
               await SupportTicketsApi.deleteAttachment(editingTicket.id, image.id, {
-                userId: reportedById || editingTicket.reportedBy?.id || selectedUserId,
+                ...requestIdentity,
               });
             }}
           />
@@ -1374,7 +1403,7 @@ export default function SupportTicketsScreen() {
             className={`rounded-2xl py-4 items-center ${saving ? "bg-[#006bb3]/60" : "bg-[#006bb3]"}`}
           >
             {saving ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={themeColor("#fff")} />
             ) : (
               <Text className="text-white font-semibold text-base">
                 {editingTicket ? "Guardar cambios" : "Crear caso"}
@@ -1394,13 +1423,13 @@ export default function SupportTicketsScreen() {
         }}
       >
         <View className="flex-1 bg-black/45 justify-center px-4">
-          <View className="bg-white rounded-2xl p-5 max-h-[86%]">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-5 max-h-[86%]">
             <View className="flex-row items-start justify-between mb-3">
               <View className="flex-1 pr-3">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-xl font-bold text-gray-900 dark:text-[#E8EDF5]">
                   Casos parecidos encontrados
                 </Text>
-                <Text className="text-gray-600 mt-1">
+                <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1">
                   Elige que hacer para evitar duplicados y mantener a IT con el contexto correcto.
                 </Text>
               </View>
@@ -1410,7 +1439,7 @@ export default function SupportTicketsScreen() {
                   setSaving(false);
                 }}
               >
-                <Ionicons name="close" size={26} color="#111827" />
+                <Ionicons name="close" size={26} color={themeColor("#111827")} />
               </TouchableOpacity>
             </View>
 
@@ -1418,36 +1447,36 @@ export default function SupportTicketsScreen() {
               {similarSuggestions.map((suggestion) => (
                 <View
                   key={`${suggestion.ticketId}-${suggestion.ticketNumber}`}
-                  className="border border-[#EFE2B7] rounded-xl p-4 mb-3 bg-[#FFFDF6]"
+                  className="border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-4 mb-3 bg-[#FFFDF6] dark:bg-[#152238]"
                 >
                   <View className="flex-row items-start">
                     <View className="flex-1 pr-3">
-                      <Text className="text-[#A67C00] font-bold">
+                      <Text className="text-[#A67C00] dark:text-[#E0B035] font-bold">
                         {suggestion.ticketNumber || `Caso #${suggestion.ticketId}`}
                       </Text>
-                      <Text className="text-gray-900 font-semibold mt-1">
+                      <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold mt-1">
                         {suggestion.title}
                       </Text>
-                      <Text className="text-gray-600 mt-2">
+                      <Text className="text-gray-600 dark:text-[#AAB9CD] mt-2">
                         {suggestion.reason || "Coincide por propiedad, categoria o descripcion."}
                       </Text>
                     </View>
                     <TouchableOpacity
                       onPress={() => previewSimilarTicket(suggestion)}
-                      className="w-10 h-10 rounded-full bg-white border border-[#E8D89B] items-center justify-center"
+                      className="w-10 h-10 rounded-full bg-white dark:bg-[#152238] border border-[#E8D89B] dark:border-[#637A95] items-center justify-center"
                     >
-                      <Ionicons name="eye-outline" size={20} color="#A67C00" />
+                      <Ionicons name="eye-outline" size={20} color={themeColor("#A67C00")} />
                     </TouchableOpacity>
                   </View>
 
                   <View className="flex-row items-center mt-3">
-                    <View className="px-2 py-1 rounded-full bg-white border border-[#E8D89B]">
-                      <Text className="text-xs text-[#8A6E28] font-semibold">
+                    <View className="px-2 py-1 rounded-full bg-white dark:bg-[#152238] border border-[#E8D89B] dark:border-[#637A95]">
+                      <Text className="text-xs text-[#8A6E28] dark:text-[#E0B035] font-semibold">
                         {Math.round((suggestion.confidence || 0) * 100)}% parecido
                       </Text>
                     </View>
-                    <View className="px-2 py-1 rounded-full bg-white border border-[#E8D89B] ml-2">
-                      <Text className="text-xs text-[#8A6E28] font-semibold">
+                    <View className="px-2 py-1 rounded-full bg-white dark:bg-[#152238] border border-[#E8D89B] dark:border-[#637A95] ml-2">
+                      <Text className="text-xs text-[#8A6E28] dark:text-[#E0B035] font-semibold">
                         {suggestion.status || "Abierto"}
                       </Text>
                     </View>
@@ -1497,20 +1526,20 @@ export default function SupportTicketsScreen() {
               ))}
 
               {similarPreview && (
-                <View className="border border-[#DCE7F7] bg-[#F7FAFF] rounded-xl p-4 mb-3">
-                  <Text className="text-[#006bb3] font-bold mb-1">
+                <View className="border border-[#DCE7F7] dark:border-[#637A95] bg-[#F7FAFF] dark:bg-[#152238] rounded-xl p-4 mb-3">
+                  <Text className="text-[#006bb3] dark:text-[#7CC4FF] font-bold mb-1">
                     Vista rapida
                   </Text>
                   {similarPreview.loading ? (
-                    <ActivityIndicator color="#006bb3" />
+                    <ActivityIndicator color={themeColor("#006bb3")} />
                   ) : similarPreview.error ? (
-                    <Text className="text-gray-600">
+                    <Text className="text-gray-600 dark:text-[#AAB9CD]">
                       No se pudo cargar el detalle de {similarPreview.ticketNumber}.
                     </Text>
                   ) : (
                     <>
                       <View className="flex-row items-start">
-                        <Text selectable className="text-gray-900 font-semibold flex-1 pr-2">
+                        <Text selectable className="text-gray-900 dark:text-[#E8EDF5] font-semibold flex-1 pr-2">
                           {similarPreview.ticketNumber} - {similarPreview.title}
                         </Text>
                         <CopyButton
@@ -1524,13 +1553,13 @@ export default function SupportTicketsScreen() {
                           }
                         />
                       </View>
-                      <Text selectable className="text-gray-600 mt-2">
+                      <Text selectable className="text-gray-600 dark:text-[#AAB9CD] mt-2">
                         {similarPreview.description}
                       </Text>
-                      <Text className="text-[#8A6E28] mt-2">
+                      <Text className="text-[#8A6E28] dark:text-[#E0B035] mt-2">
                         {similarPreview.property?.name} - {categoryLabel(similarPreview.category)}
                       </Text>
-                      <Text className="text-gray-500 mt-1">
+                      <Text className="text-gray-500 dark:text-[#AAB9CD] mt-1">
                         Ultima actualizacion: {formatDate(similarPreview.updatedAt)}
                       </Text>
                     </>
@@ -1539,7 +1568,7 @@ export default function SupportTicketsScreen() {
               )}
             </ScrollView>
 
-            <View className="border-t border-gray-100 pt-3 mt-2">
+            <View className="border-t border-gray-100 dark:border-[#637A95] pt-3 mt-2">
               <TouchableOpacity
                 disabled={saving || !pendingPayload}
                 onPress={async () => {
@@ -1552,9 +1581,9 @@ export default function SupportTicketsScreen() {
                     setSaving(false);
                   }
                 }}
-                className="border border-[#C9A13B] rounded-xl py-3 items-center mb-2 bg-white"
+                className="border border-[#C9A13B] dark:border-[#A78A46] rounded-xl py-3 items-center mb-2 bg-white dark:bg-[#152238]"
               >
-                <Text className="text-[#A67C00] font-semibold">
+                <Text className="text-[#A67C00] dark:text-[#E0B035] font-semibold">
                   No es el mismo problema, crear aparte
                 </Text>
               </TouchableOpacity>
@@ -1565,7 +1594,7 @@ export default function SupportTicketsScreen() {
                 }}
                 className="py-2 items-center"
               >
-                <Text className="text-gray-500 font-semibold">Volver al formulario</Text>
+                <Text className="text-gray-500 dark:text-[#AAB9CD] font-semibold">Volver al formulario</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1573,36 +1602,36 @@ export default function SupportTicketsScreen() {
       </Modal>
 
       <Modal visible={detailVisible} animationType="slide" onRequestClose={closeDetail}>
-        <ScrollView className="flex-1 bg-[#F9F7F1] px-4 pt-5" contentContainerStyle={{ paddingBottom: 60 }}>
+        <ScrollView className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] px-4 pt-5" contentContainerStyle={{ paddingBottom: 60 }}>
           <View className="flex-row items-center justify-between mb-5">
-            <Text className="text-xl font-bold text-gray-900 flex-1">
+            <Text className="text-xl font-bold text-gray-900 dark:text-[#E8EDF5] flex-1">
               {selectedTicket?.ticketNumber || "Caso de soporte"}
             </Text>
             <TouchableOpacity onPress={closeDetail}>
-              <Ionicons name="close" size={28} color="#1C1C1C" />
+              <Ionicons name="close" size={28} color={themeColor("#1C1C1C")} />
             </TouchableOpacity>
           </View>
 
           {selectedTicket && (
             <>
-              <View className="bg-white rounded-2xl border border-[#EFE2B7] p-4 mb-4">
+              <View className="bg-white dark:bg-[#152238] rounded-2xl border border-[#EFE2B7] dark:border-[#637A95] p-4 mb-4">
                 <View className="flex-row items-center justify-between mb-3">
                   <View>
-                    <Text className="text-[#A67C00] text-xs font-bold">
+                    <Text className="text-[#A67C00] dark:text-[#E0B035] text-xs font-bold">
                       {selectedTicket.ticketNumber}
                     </Text>
-                    <Text className="text-gray-500 text-xs mt-1">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs mt-1">
                       Abierto {formatDate(selectedTicket.createdAt)}
                     </Text>
                   </View>
-                  <View className="px-3 py-1 rounded-full bg-[#EAF7EE] border border-[#BFE7CC]">
-                    <Text className="text-[#1D7A3A] text-xs font-bold">
+                  <View className="px-3 py-1 rounded-full bg-[#EAF7EE] dark:bg-[#0C1422] border border-[#BFE7CC] dark:border-[#637A95]">
+                    <Text className="text-[#1D7A3A] dark:text-[#8BDBAF] text-xs font-bold">
                       {STATUS_LABELS[selectedTicket.status] || selectedTicket.status}
                     </Text>
                   </View>
                 </View>
                 <View className="flex-row items-start">
-                  <Text selectable className="text-gray-900 text-lg font-bold flex-1 pr-3">
+                  <Text selectable className="text-gray-900 dark:text-[#E8EDF5] text-lg font-bold flex-1 pr-3">
                     {selectedTicket.title}
                   </Text>
                   <CopyButton
@@ -1618,35 +1647,35 @@ export default function SupportTicketsScreen() {
                   {canEditTicket(selectedTicket) && (
                     <TouchableOpacity
                       onPress={() => openEdit(selectedTicket)}
-                      className="w-9 h-9 rounded-full bg-[#FFF4CC] items-center justify-center border border-[#E8D89B] ml-2"
+                      className="w-9 h-9 rounded-full bg-[#FFF4CC] dark:bg-[#332B19] items-center justify-center border border-[#E8D89B] dark:border-[#637A95] ml-2"
                     >
-                      <Ionicons name="pencil" size={17} color="#A67C00" />
+                      <Ionicons name="pencil" size={17} color={themeColor("#A67C00")} />
                     </TouchableOpacity>
                   )}
                 </View>
-                <Text selectable className="text-gray-600 mt-2">{selectedTicket.description}</Text>
-                <Text className="text-[#8A6E28] mt-3">
+                <Text selectable className="text-gray-600 dark:text-[#AAB9CD] mt-2">{selectedTicket.description}</Text>
+                <Text className="text-[#8A6E28] dark:text-[#E0B035] mt-3">
                   {selectedTicket.property?.name} - {categoryLabel(selectedTicket.category)}
                 </Text>
-                <Text className="text-gray-500 mt-1">
+                <Text className="text-gray-500 dark:text-[#AAB9CD] mt-1">
                   Asignado a {selectedTicket.assignedTo?.name || "support@innovatechcorp.net"}
                 </Text>
                 <View className="flex-row mt-4">
-                  <View className="flex-1 rounded-xl bg-[#FFFDF6] border border-[#F0E7CE] p-3 mr-2">
-                    <Text className="text-gray-500 text-[11px] font-semibold">Tiempo</Text>
-                    <Text className="text-gray-900 font-bold mt-1">
+                  <View className="flex-1 rounded-xl bg-[#FFFDF6] dark:bg-[#152238] border border-[#F0E7CE] dark:border-[#637A95] p-3 mr-2">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] text-[11px] font-semibold">Tiempo</Text>
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-bold mt-1">
                       {openDuration(selectedTicket.createdAt, selectedTicket.closedAt, selectedTicket.closed)}
                     </Text>
                   </View>
-                  <View className="flex-1 rounded-xl bg-[#FFFDF6] border border-[#F0E7CE] p-3 mr-2">
-                    <Text className="text-gray-500 text-[11px] font-semibold">Fotos</Text>
-                    <Text className="text-gray-900 font-bold mt-1">
+                  <View className="flex-1 rounded-xl bg-[#FFFDF6] dark:bg-[#152238] border border-[#F0E7CE] dark:border-[#637A95] p-3 mr-2">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] text-[11px] font-semibold">Fotos</Text>
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-bold mt-1">
                       {selectedTicket.attachments?.length || 0}
                     </Text>
                   </View>
-                  <View className="flex-1 rounded-xl bg-[#FFFDF6] border border-[#F0E7CE] p-3">
-                    <Text className="text-gray-500 text-[11px] font-semibold">Eventos</Text>
-                    <Text className="text-gray-900 font-bold mt-1">
+                  <View className="flex-1 rounded-xl bg-[#FFFDF6] dark:bg-[#152238] border border-[#F0E7CE] dark:border-[#637A95] p-3">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] text-[11px] font-semibold">Eventos</Text>
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-bold mt-1">
                       {selectedTicket.activities?.length || selectedTicket.activityCount || 0}
                     </Text>
                   </View>
@@ -1654,22 +1683,22 @@ export default function SupportTicketsScreen() {
                 {renderEvidenceStrip()}
                 <TouchableOpacity
                   onPress={() => setRemindersVisible(true)}
-                  className="self-start flex-row items-center mt-3 px-3 py-2 rounded-full bg-gray-50 border border-gray-200"
+                  className="self-start flex-row items-center mt-3 px-3 py-2 rounded-full bg-gray-50 dark:bg-[#152238] border border-gray-200 dark:border-[#637A95]"
                 >
-                  <Ionicons name="notifications-outline" size={15} color="#6B7280" />
-                  <Text className="text-gray-600 text-xs font-semibold ml-1">
+                  <Ionicons name="notifications-outline" size={15} color={themeColor("#6B7280")} />
+                  <Text className="text-gray-600 dark:text-[#AAB9CD] text-xs font-semibold ml-1">
                     Recordatorios y avisos
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              <Text className="font-semibold text-[#A67C00] mb-1">Actualizacion</Text>
+              <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">Actualizacion</Text>
               <TextInput
                 value={activityMessage}
                 onChangeText={setActivityMessage}
                 multiline
                 placeholder="Agregar una nota o avance..."
-                className="bg-white border border-[#F2DEA2] rounded-xl px-4 py-3 min-h-[90px] text-gray-800 mb-3"
+                className="bg-white dark:bg-[#152238] border border-[#F2DEA2] dark:border-[#637A95] rounded-xl px-4 py-3 min-h-[90px] text-gray-800 dark:text-[#E8EDF5] mb-3"
               />
               <TouchableOpacity
                 disabled={saving || !activityMessage.trim()}
@@ -1695,7 +1724,7 @@ export default function SupportTicketsScreen() {
                     className="py-4 px-4"
                   >
                     <View className="flex-row items-center justify-center">
-                      <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
+                      <Ionicons name="checkmark-circle-outline" size={20} color={themeColor("#FFFFFF")} />
                       <Text className="text-white font-bold ml-2">Cerrar caso</Text>
                     </View>
                     <Text className="text-white/80 text-xs text-center mt-1">
@@ -1707,7 +1736,7 @@ export default function SupportTicketsScreen() {
 
               {renderRelatedTickets()}
 
-              <Text className="font-semibold text-gray-900 mb-2">Linea de tiempo</Text>
+              <Text className="font-semibold text-gray-900 dark:text-[#E8EDF5] mb-2">Linea de tiempo</Text>
               {renderTimeline()}
             </>
           )}
@@ -1721,16 +1750,16 @@ export default function SupportTicketsScreen() {
         onRequestClose={() => setCloseDialogVisible(false)}
       >
         <View className="flex-1 bg-black/40 justify-center px-5">
-          <View className="bg-white rounded-2xl p-5">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-5">
             <View className="flex-row items-start justify-between mb-4">
               <View className="flex-1 pr-3">
-                <Text className="text-xl font-bold text-gray-900">Cerrar caso</Text>
-                <Text className="text-gray-600 mt-1">
+                <Text className="text-xl font-bold text-gray-900 dark:text-[#E8EDF5]">Cerrar caso</Text>
+                <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1">
                   Escribe un resumen breve de la solucion para dejar claro por que se cierra.
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setCloseDialogVisible(false)}>
-                <Ionicons name="close" size={24} color="#111827" />
+                <Ionicons name="close" size={24} color={themeColor("#111827")} />
               </TouchableOpacity>
             </View>
 
@@ -1739,13 +1768,13 @@ export default function SupportTicketsScreen() {
               onChangeText={setCloseNote}
               multiline
               placeholder="Resumen de solucion..."
-              className="bg-[#FFFDF6] border border-[#F2DEA2] rounded-xl px-4 py-3 min-h-[120px] text-gray-800 mb-4"
+              className="bg-[#FFFDF6] dark:bg-[#152238] border border-[#F2DEA2] dark:border-[#637A95] rounded-xl px-4 py-3 min-h-[120px] text-gray-800 dark:text-[#E8EDF5] mb-4"
             />
 
             <TouchableOpacity
               disabled={saving || !closeNote.trim()}
               onPress={() => requestActorForAction("close")}
-              className={`rounded-xl py-3 items-center ${closeNote.trim() ? "bg-[#1D7A3A]" : "bg-gray-300"}`}
+              className={`rounded-xl py-3 items-center ${closeNote.trim() ? "bg-[#1D7A3A]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
             >
               <Text className="text-white font-semibold">Continuar</Text>
             </TouchableOpacity>
@@ -1760,18 +1789,18 @@ export default function SupportTicketsScreen() {
         onRequestClose={() => setActorAction(null)}
       >
         <View className="flex-1 bg-black/40 justify-center px-5">
-          <View className="bg-white rounded-2xl p-5 max-h-[78%]">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-5 max-h-[78%]">
             <View className="flex-row items-start justify-between mb-4">
               <View className="flex-1 pr-3">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-xl font-bold text-gray-900 dark:text-[#E8EDF5]">
                   ¿Quien realiza esta accion?
                 </Text>
-                <Text className="text-gray-600 mt-1">
+                <Text className="text-gray-600 dark:text-[#AAB9CD] mt-1">
                   Selecciona el agente para que el historial quede claro por turno.
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setActorAction(null)}>
-                <Ionicons name="close" size={24} color="#111827" />
+                <Ionicons name="close" size={24} color={themeColor("#111827")} />
               </TouchableOpacity>
             </View>
 
@@ -1791,20 +1820,20 @@ export default function SupportTicketsScreen() {
                       await handleClose(item.id);
                     }
                   }}
-                  className="flex-row items-center p-3 rounded-xl border border-[#EFE2B7] bg-[#FFFDF6] mb-2"
+                  className="flex-row items-center p-3 rounded-xl border border-[#EFE2B7] dark:border-[#637A95] bg-[#FFFDF6] dark:bg-[#152238] mb-2"
                 >
-                  <AvatarBadge name={item.name} />
+                  <UserAvatar name={item.name} image={item.image} size={32} />
                   <View className="ml-3 flex-1">
-                    <Text className="text-gray-900 font-semibold">{item.name}</Text>
-                    <Text className="text-gray-500 text-xs">
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold">{item.name}</Text>
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs">
                       {item.rol?.rolName || "Agente"}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color="#A67C00" />
+                  <Ionicons name="chevron-forward" size={18} color={themeColor("#A67C00")} />
                 </TouchableOpacity>
               )}
               ListEmptyComponent={
-                <Text className="text-center text-gray-500 py-6">
+                <Text className="text-center text-gray-500 dark:text-[#AAB9CD] py-6">
                   No se pudo cargar la lista de agentes.
                 </Text>
               }
@@ -1820,34 +1849,34 @@ export default function SupportTicketsScreen() {
         onRequestClose={() => setRemindersVisible(false)}
       >
         <View className="flex-1 bg-black/40 justify-center px-5">
-          <View className="bg-white rounded-2xl p-5">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-5">
             <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-lg font-bold text-gray-900">
+              <Text className="text-lg font-bold text-gray-900 dark:text-[#E8EDF5]">
                 Recordatorios y avisos
               </Text>
               <TouchableOpacity onPress={() => setRemindersVisible(false)}>
-                <Ionicons name="close" size={24} color="#111827" />
+                <Ionicons name="close" size={24} color={themeColor("#111827")} />
               </TouchableOpacity>
             </View>
 
-            <View className="border border-[#EFE2B7] rounded-xl p-4 mb-3">
-              <Text className="text-gray-500 text-xs">Correo inicial</Text>
-              <Text className="text-gray-900 font-semibold mt-1">
+            <View className="border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-4 mb-3">
+              <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs">Correo inicial</Text>
+              <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold mt-1">
                 {selectedTicket?.emailNotificationSent
                   ? "Enviado al equipo de soporte"
                   : "Sin confirmacion de envio"}
               </Text>
             </View>
 
-            <View className="border border-[#EFE2B7] rounded-xl p-4 mb-3">
-              <Text className="text-gray-500 text-xs">Recordatorios a IT</Text>
-              <Text className="text-gray-900 font-semibold mt-1">
+            <View className="border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-4 mb-3">
+              <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs">Recordatorios a IT</Text>
+              <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold mt-1">
                 {selectedTicket?.itResponseReminderCount || 0} enviados
               </Text>
-              <Text className="text-gray-500 mt-2">
+              <Text className="text-gray-500 dark:text-[#AAB9CD] mt-2">
                 Ultimo: {formatDate(selectedTicket?.lastItResponseReminderAt) || "No registrado"}
               </Text>
-              <Text className="text-gray-500 mt-1">
+              <Text className="text-gray-500 dark:text-[#AAB9CD] mt-1">
                 Proximo: {formatDate(selectedTicket?.nextItResponseReminderAt) || "No programado"}
               </Text>
             </View>
@@ -1860,21 +1889,21 @@ export default function SupportTicketsScreen() {
                 .map((activity, index) => (
                   <View
                     key={activity.id || `reminder-${index}`}
-                    className="border border-gray-200 rounded-xl p-3 mb-2 bg-gray-50"
+                    className="border border-gray-200 dark:border-[#637A95] rounded-xl p-3 mb-2 bg-gray-50 dark:bg-[#152238]"
                   >
-                    <Text className="text-gray-900 font-semibold">
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold">
                       Recordatorio enviado
                     </Text>
-                    <Text className="text-gray-500 mt-1">
+                    <Text className="text-gray-500 dark:text-[#AAB9CD] mt-1">
                       {formatDate(activity.createdAt)}
                     </Text>
                   </View>
                 ))}
             </ScrollView>
 
-            <View className="border border-[#EFE2B7] rounded-xl p-4">
-              <Text className="text-gray-500 text-xs">Estado de respuesta</Text>
-              <Text className="text-gray-900 font-semibold mt-1">
+            <View className="border border-[#EFE2B7] dark:border-[#637A95] rounded-xl p-4">
+              <Text className="text-gray-500 dark:text-[#AAB9CD] text-xs">Estado de respuesta</Text>
+              <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold mt-1">
                 {selectedTicket?.needsItResponse
                   ? "Pendiente respuesta de IT"
                   : "Sin respuesta pendiente"}

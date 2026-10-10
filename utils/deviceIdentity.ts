@@ -1,15 +1,31 @@
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 
 const DEVICE_ID_KEY = "innova_device_id";
 const DEVICE_NAME_KEY = "innova_device_name";
+
+async function readDeviceValue(key: string) {
+  return Platform.OS === "web"
+    ? AsyncStorage.getItem(key)
+    : SecureStore.getItemAsync(key);
+}
+
+async function writeDeviceValue(key: string, value: string) {
+  if (Platform.OS === "web") {
+    await AsyncStorage.setItem(key, value);
+  } else {
+    await SecureStore.setItemAsync(key, value);
+  }
+}
 
 function normalizeDeviceName(value: string) {
   return value.trim().replace(/\s+/g, " ");
 }
 
 export async function getStoredDeviceIdAsync() {
-  return SecureStore.getItemAsync(DEVICE_ID_KEY);
+  return readDeviceValue(DEVICE_ID_KEY);
 }
 
 export async function getOrCreateDeviceIdAsync() {
@@ -19,12 +35,12 @@ export async function getOrCreateDeviceIdAsync() {
   }
 
   const deviceId = Crypto.randomUUID();
-  await SecureStore.setItemAsync(DEVICE_ID_KEY, deviceId);
+  await writeDeviceValue(DEVICE_ID_KEY, deviceId);
   return deviceId;
 }
 
 export async function getStoredDeviceNameAsync() {
-  const value = await SecureStore.getItemAsync(DEVICE_NAME_KEY);
+  const value = await readDeviceValue(DEVICE_NAME_KEY);
   const normalized = value ? normalizeDeviceName(value) : null;
   return normalized && normalized.length > 0 ? normalized : null;
 }
@@ -36,7 +52,7 @@ export async function storeDeviceNameAsync(deviceName: string) {
   }
 
   const deviceId = await getOrCreateDeviceIdAsync();
-  await SecureStore.setItemAsync(DEVICE_NAME_KEY, normalized);
+  await writeDeviceValue(DEVICE_NAME_KEY, normalized);
 
   return {
     deviceId,

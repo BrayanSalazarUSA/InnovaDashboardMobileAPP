@@ -1,10 +1,11 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
+import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React from "react";
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Text,
   TouchableOpacity,
@@ -48,15 +49,7 @@ export default function MediaViewer({
   selected = false,
   onToggleSelect,
 }: Props) {
-  // Solo se carga el video cuando el visor esta abierto: asi no queda un
-  // reproductor consumiendo memoria detras de la cuadricula.
-  const source = visible && isVideo && uri ? uri : null;
-
-  const player = useVideoPlayer(source, (instance) => {
-    instance.loop = false;
-    instance.play();
-  });
-
+  const { themeColor } = useAppTheme();
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onClose} transparent={false}>
       <View className="flex-1 bg-black">
@@ -69,29 +62,23 @@ export default function MediaViewer({
               </Text>
             )}
             {!!subtitle && (
-              <Text className="text-[#9AA0AA] text-xs mt-0.5" numberOfLines={1}>
+              <Text className="text-[#9AA0AA] dark:text-[#AAB9CD] text-xs mt-0.5" numberOfLines={1}>
                 {subtitle}
               </Text>
             )}
           </View>
 
           <TouchableOpacity onPress={onClose} className="p-2">
-            <MaterialCommunityIcons name="close" size={26} color="#fff" />
+            <MaterialCommunityIcons name="close" size={26} color={themeColor("#fff")} />
           </TouchableOpacity>
         </View>
 
         {/* Contenido */}
         <View className="flex-1 items-center justify-center">
           {!uri ? (
-            <ActivityIndicator color="#A67C00" />
+            <ActivityIndicator color={themeColor("#A67C00")} />
           ) : isVideo ? (
-            <VideoView
-              player={player}
-              style={{ width: "100%", height: "100%" }}
-              contentFit="contain"
-              allowsFullscreen
-              nativeControls
-            />
+            visible ? <VideoPlayback key={uri} uri={uri} /> : null
           ) : (
             <ExpoImage
               source={{ uri }}
@@ -117,7 +104,7 @@ export default function MediaViewer({
                 <MaterialCommunityIcons
                   name={selected ? "check-circle" : "plus-circle-outline"}
                   size={19}
-                  color="#fff"
+                  color={themeColor("#fff")}
                 />
                 <Text className="text-white font-bold text-[15px] ml-2">
                   {selected ? "Seleccionada" : "Seleccionar"}
@@ -130,9 +117,9 @@ export default function MediaViewer({
                 onPress={onDownload}
                 disabled={downloading}
                 style={{ opacity: downloading ? 0.5 : 1, width: onToggleSelect ? 58 : undefined, flex: onToggleSelect ? undefined : 1 }}
-                className="flex-row items-center justify-center py-3.5 rounded-2xl border border-[#4A4F58]"
+                className="flex-row items-center justify-center py-3.5 rounded-2xl border border-[#4A4F58] dark:border-[#637A95]"
               >
-                <MaterialCommunityIcons name="download" size={20} color="#fff" />
+                <MaterialCommunityIcons name="download" size={20} color={themeColor("#fff")} />
                 {!onToggleSelect && (
                   <Text className="text-white font-bold text-[15px] ml-2">
                     {downloading ? "Guardando…" : "Guardar en galería"}
@@ -144,5 +131,43 @@ export default function MediaViewer({
         )}
       </View>
     </Modal>
+  );
+}
+
+function VideoPlayback({ uri }: { uri: string }) {
+  const [attempt, setAttempt] = React.useState(0);
+  return <VideoPlaybackAttempt key={attempt} uri={uri} onRetry={() => setAttempt((value) => value + 1)} />;
+}
+
+function VideoPlaybackAttempt({ uri, onRetry }: { uri: string; onRetry: () => void }) {
+  const { themeStyle, themeColor } = useAppTheme();
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = false;
+    instance.play();
+  });
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  return (
+    <View style={{ width: "100%", height: "100%" }}>
+      <VideoView
+        player={player}
+        style={{ width: "100%", height: "100%" }}
+        contentFit="contain"
+        surfaceType="textureView"
+        allowsFullscreen
+        nativeControls
+      />
+      {(status === "loading" || status === "error") && (
+        <View style={themeStyle({ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", backgroundColor: "#000" })}>
+          {status === "loading" ? <ActivityIndicator color={themeColor("#fff")} /> : (
+            <>
+              <Text style={themeStyle({ color: "#fff", textAlign: "center", padding: 20 })}>No se pudo reproducir este video. Intenta de nuevo.</Text>
+              <TouchableOpacity onPress={onRetry} accessibilityRole="button" style={{ padding: 16 }}>
+                <Text style={themeStyle({ color: "#fff", textDecorationLine: "underline" })}>Reintentar</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
+    </View>
   );
 }

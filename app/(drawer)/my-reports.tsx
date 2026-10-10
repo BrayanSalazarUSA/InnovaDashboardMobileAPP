@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { LocalDraftReport } from "@/types/LocalDraftReport";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -8,6 +9,7 @@ import { recordDiagnostic } from "../../utils/diagnostics";
 import { DraftService } from "../../services/DraftService";
 import DraftReportItem from "../components/common/DraftReportItem";
 import Header from "../components/common/Header";
+import { useAuth } from "../_providers/AuthProvider";
 /* =========================
    TIPOS INTERNOS
 ========================= */
@@ -16,15 +18,25 @@ type ListItem =
   | { type: "draft"; data: LocalDraftReport };
 
 export default function MyReportsScreen() {
+  const { themeColor } = useAppTheme();
   const router = useRouter();
+  const { user } = useAuth();
   const [drafts, setDrafts] = useState<LocalDraftReport[]>([]);
 
   /* =========================
      LOAD DRAFTS
   ========================== */
-  const loadDrafts = async () => {
+  const loadDrafts = useCallback(async () => {
     try {
-      const data = await DraftService.getAll();
+      if (!user) {
+        setDrafts([]);
+        return;
+      }
+
+      const data = await DraftService.getAllForUser(
+        user.id,
+        user.roleName === "Supervisor",
+      );
       const list = Array.isArray(data) ? data : [];
 
       // Un borrador sin fecha rompia el sort y dejaba la pantalla a medias.
@@ -42,12 +54,12 @@ export default function MyReportsScreen() {
       });
       setDrafts([]);
     }
-  };
+  }, [user]);
 
   useFocusEffect(
     useCallback(() => {
-      loadDrafts();
-    }, []),
+      void loadDrafts();
+    }, [loadDrafts]),
   );
 
   /* =========================
@@ -122,7 +134,7 @@ export default function MyReportsScreen() {
   const renderItem = ({ item }: { item: ListItem }) => {
     if (item.type === "separator") {
       return (
-        <Text className="text-xs uppercase tracking-wide text-[#6A5F3B] font-semibold mt-6 mb-2 px-2">
+        <Text className="text-xs uppercase tracking-wide text-[#6A5F3B] dark:text-[#AAB9CD] font-semibold mt-6 mb-2 px-2">
           {item.label}
         </Text>
       );
@@ -141,14 +153,15 @@ export default function MyReportsScreen() {
      UI
   ========================== */
   return (
-    <View className="flex-1 bg-[#F9F7F1]">
-      <Header title="Mis Reportes" />
+    <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422]">
+      <Header title="Borradores del celular" />
+      <Text className="px-4 pt-3 text-sm text-[#514A3B] dark:text-[#AAB9CD]">Cualquier persona que inicie sesión en este celular puede continuar estos borradores.</Text>
 
       {drafts.length === 0 ? (
         <View className="flex-1 items-center justify-center px-6">
-          <Ionicons name="document-text-outline" size={48} color="#C9A13B" />
-          <Text className="mt-3 text-gray-600 text-center">
-            No tienes reportes guardados aún.
+          <Ionicons name="document-text-outline" size={48} color={themeColor("#C9A13B")} />
+          <Text className="mt-3 text-gray-600 dark:text-[#AAB9CD] text-center">
+            No hay borradores guardados en este celular.
           </Text>
         </View>
       ) : (
@@ -182,7 +195,7 @@ export default function MyReportsScreen() {
           <Ionicons
             name="add-circle-outline"
             size={22}
-            color="#fff"
+            color={themeColor("#fff")}
             style={{ marginRight: 8 }}
           />
           <Text className="text-white font-semibold text-base">

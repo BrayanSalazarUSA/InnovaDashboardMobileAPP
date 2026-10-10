@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 // components/ui/TimePickerInput.tsx
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
@@ -23,6 +24,7 @@ export default function TimePickerInput({
   label,
   icon,
 }: Props) {
+  const { themeStyle, themeColor, dark } = useAppTheme();
   const [visible, setVisible] = useState(false);
 
   const handleConfirm = (date: Date) => {
@@ -37,19 +39,19 @@ export default function TimePickerInput({
   return (
     <View className="mb-4">
       {label ? (
-        <Text className="font-semibold text-[#A67C00] mb-1">{label}</Text>
+        <Text className="font-semibold text-[#A67C00] dark:text-[#E0B035] mb-1">{label}</Text>
       ) : null}
 
       <TouchableOpacity
         activeOpacity={0.9}
         onPress={() => setVisible(true)}
-        className="flex-row items-center justify-between border border-[#F2DEA2] rounded-xl bg-[#fffbe6] px-4 py-3"
-        style={{
+        className="flex-row items-center justify-between border border-[#F2DEA2] dark:border-[#637A95] rounded-xl bg-[#fffbe6] dark:bg-[#0C1422] px-4 py-3"
+        style={themeStyle({
           shadowColor: "#000",
           shadowOpacity: 0.05,
           shadowRadius: 4,
           elevation: 2,
-        }}
+        })}
       >
         <View className="flex-row items-center gap-2">
           {icon ? (
@@ -58,23 +60,25 @@ export default function TimePickerInput({
             <MaterialCommunityIcons
               name="clock-outline"
               size={22}
-              color="#A67C00"
+              color={themeColor("#A67C00")}
             />
           )}
           <Text
             className={`${
-              value ? "text-gray-800" : "text-gray-400"
+              value ? "text-gray-800 dark:text-[#E8EDF5]" : "text-gray-400 dark:text-[#AAB9CD]"
             } text-base font-medium`}
           >
             {value ?? placeholder}
           </Text>
         </View>
 
-        <MaterialCommunityIcons name="chevron-down" size={22} color="#A67C00" />
+        <MaterialCommunityIcons name="chevron-down" size={22} color={themeColor("#A67C00")} />
       </TouchableOpacity>
 
       {/* Picker modal */}
       <DateTimePickerModal
+        isDarkModeEnabled={dark}
+        themeVariant={dark ? "dark" : "light"}
         isVisible={visible}
         mode="time"
         date={

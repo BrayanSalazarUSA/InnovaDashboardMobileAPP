@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -39,6 +40,7 @@ export default function IncidentLocationsSelectorWeb({
   buildings = [],
   onLocationsChange,
 }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const [incidentLocations, setIncidentLocations] = useState<LocationItem[]>([]);
 
   useEffect(() => {
@@ -93,74 +95,74 @@ export default function IncidentLocationsSelectorWeb({
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Ubicaciones del incidente</Text>
+    <View style={themeStyle(styles.container)}>
+      <Text style={themeStyle(styles.title)}>Ubicaciones del incidente</Text>
 
-      <View style={styles.noticeCard}>
-        <MaterialCommunityIcons name="map-off-outline" size={28} color="#A67C00" />
-        <View style={styles.noticeContent}>
-          <Text style={styles.noticeTitle}>Vista simplificada en navegador</Text>
-          <Text style={styles.noticeText}>
+      <View style={themeStyle(styles.noticeCard)}>
+        <MaterialCommunityIcons name="map-off-outline" size={28} color={themeColor("#A67C00")} />
+        <View style={themeStyle(styles.noticeContent)}>
+          <Text style={themeStyle(styles.noticeTitle)}>Vista simplificada en navegador</Text>
+          <Text style={themeStyle(styles.noticeText)}>
             El mapa satelital no está disponible en web en esta build. Puedes
             seguir probando el formulario y agregar ubicaciones rápidas aquí.
           </Text>
         </View>
       </View>
 
-      <View style={styles.actionsRow}>
-        <Pressable onPress={addExteriorLocation} style={styles.primaryButton}>
-          <Ionicons name="add-circle-outline" size={18} color="#fff" />
-          <Text style={styles.primaryButtonText}>Agregar zona exterior</Text>
+      <View style={themeStyle(styles.actionsRow)}>
+        <Pressable onPress={addExteriorLocation} style={themeStyle(styles.primaryButton)}>
+          <Ionicons name="add-circle-outline" size={18} color={themeColor("#fff")} />
+          <Text style={themeStyle(styles.primaryButtonText)}>Agregar zona exterior</Text>
         </Pressable>
       </View>
 
       {buildings.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Edificios de la propiedad</Text>
+        <View style={themeStyle(styles.section)}>
+          <Text style={themeStyle(styles.sectionTitle)}>Edificios de la propiedad</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsContainer}
+            contentContainerStyle={themeStyle(styles.chipsContainer)}
           >
             {buildings.map((building) => (
               <Pressable
                 key={building.id}
                 onPress={() => addBuildingLocation(building)}
-                style={styles.chip}
+                style={themeStyle(styles.chip)}
               >
                 <MaterialCommunityIcons
                   name="office-building-outline"
                   size={16}
-                  color="#7A5D00"
+                  color={themeColor("#7A5D00")}
                 />
-                <Text style={styles.chipText}>{building.name}</Text>
+                <Text style={themeStyle(styles.chipText)}>{building.name}</Text>
               </Pressable>
             ))}
           </ScrollView>
         </View>
       )}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Ubicaciones agregadas</Text>
+      <View style={themeStyle(styles.section)}>
+        <Text style={themeStyle(styles.sectionTitle)}>Ubicaciones agregadas</Text>
 
         {incidentLocations.length === 0 ? (
-          <View style={styles.emptyState}>
-            <MaterialCommunityIcons name="map-marker-plus-outline" size={34} color="#B7B7B7" />
-            <Text style={styles.emptyTitle}>Aún no hay ubicaciones</Text>
-            <Text style={styles.emptyText}>
+          <View style={themeStyle(styles.emptyState)}>
+            <MaterialCommunityIcons name="map-marker-plus-outline" size={34} color={themeColor("#B7B7B7")} />
+            <Text style={themeStyle(styles.emptyTitle)}>Aún no hay ubicaciones</Text>
+            <Text style={themeStyle(styles.emptyText)}>
               En web puedes agregar una zona exterior o tomar un edificio como
               referencia rápida.
             </Text>
           </View>
         ) : (
           incidentLocations.map((location, index) => (
-            <View key={location.id} style={styles.locationCard}>
-              <View style={styles.locationInfo}>
-                <Text style={styles.locationTitle}>Zona #{index + 1}</Text>
-                <Text style={styles.locationText}>
+            <View key={location.id} style={themeStyle(styles.locationCard)}>
+              <View style={themeStyle(styles.locationInfo)}>
+                <Text style={themeStyle(styles.locationTitle)}>Zona #{index + 1}</Text>
+                <Text style={themeStyle(styles.locationText)}>
                   {location.building?.name ?? "Zona exterior"}
                 </Text>
-                <Text style={styles.locationMeta}>
+                <Text style={themeStyle(styles.locationMeta)}>
                   {location.latitude != null && location.longitude != null
                     ? `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`
                     : "Sin coordenadas disponibles"}
@@ -169,12 +171,12 @@ export default function IncidentLocationsSelectorWeb({
 
               <Pressable
                 onPress={() => removeLocation(location.id)}
-                style={styles.deleteButton}
+                style={themeStyle(styles.deleteButton)}
               >
                 <MaterialCommunityIcons
                   name="trash-can-outline"
                   size={20}
-                  color="#C0392B"
+                  color={themeColor("#C0392B")}
                 />
               </Pressable>
             </View>

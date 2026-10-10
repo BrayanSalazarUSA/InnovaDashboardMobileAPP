@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import {
   saveCapturesToGallery,
   shareCapture,
@@ -14,15 +15,17 @@ import {
 } from "@/services/evidenceCaptures";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { compareStationChips, compareStations, matchesStation } from "@/utils/stationSearch";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
-  Image,
+  FlatList,
   Modal,
   RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -51,7 +54,10 @@ type Props = {
 const WINDOW_MINUTES = 1440;
 
 const screenWidth = Dimensions.get("window").width;
-const TILE = (screenWidth - 16 * 2 - 10 * 2) / 3;
+type EvidenceRow =
+  | { key: string; type: "day"; day: string }
+  | { key: string; type: "station"; station: string; items: PcCapture[] }
+  | { key: string; type: "tiles"; items: PcCapture[]; last: boolean };
 
 /** Agrupa primero por fecha y dentro de cada fecha por PC. */
 function groupCaptures(captures: PcCapture[]) {
@@ -72,8 +78,11 @@ function groupCaptures(captures: PcCapture[]) {
     .map(([day, stations]) => ({
       day,
       stations: Array.from(stations.entries())
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([station, items]) => ({ station, items })),
+        .sort((a, b) => compareStations(a[0], b[0]))
+        .map(([station, items]) => ({
+          station,
+          items: items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || b.id - a.id),
+        })),
     }));
 }
 
@@ -85,6 +94,7 @@ export default function PcEvidencePicker({
   onConfirm,
   maxSelectable,
 }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const isGallery = mode === "gallery";
   // En la galeria no hay reporte al final, asi que no hay tope de seleccion.
   const limit = maxSelectable ?? (isGallery ? Number.MAX_SAFE_INTEGER : 10);
@@ -93,6 +103,10 @@ export default function PcEvidencePicker({
   const [captures, setCaptures] = useState<PcCapture[]>([]);
   const [stations, setStations] = useState<string[]>([]);
   const [station, setStation] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const evidenceScroll = useRef<FlatList<EvidenceRow>>(null);
+  const [listWidth, setListWidth] = useState(screenWidth);
+  const TILE = Math.max(1, (listWidth - 16 * 2 - 10 * 2) / 3);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PcCapture[]>(initialSelection ?? []);
@@ -111,7 +125,7 @@ export default function PcEvidencePicker({
     setLoading(true);
     setError(null);
     try {
-      const items = await listRecentCaptures({ station, minutes: WINDOW_MINUTES });
+      const items = await listRecentCaptures({ minutes: WINDOW_MINUTES });
       setCaptures(items);
     } catch (e: any) {
       setError(e?.message || "No se pudieron cargar las evidencias del PC.");
@@ -119,7 +133,7 @@ export default function PcEvidencePicker({
     } finally {
       setLoading(false);
     }
-  }, [station]);
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -129,7 +143,45 @@ export default function PcEvidencePicker({
       .catch(() => setStations([]));
   }, [visible, load]);
 
-  const groups = useMemo(() => groupCaptures(captures), [captures]);
+  const matchingStations = useMemo(() => {
+    const aliases = new Map<string, string[]>();
+    for (const capture of captures) {
+      const names = aliases.get(capture.stationCode) || [];
+      if (capture.stationName) names.push(capture.stationName);
+      aliases.set(capture.stationCode, names);
+    }
+    return [...new Set([...stations, ...aliases.keys()])]
+      .filter((code) => matchesStation(search, code, ...(aliases.get(code) || [])))
+      .sort(compareStationChips);
+  }, [stations, captures, search]);
+  const filteredCaptures = useMemo(() => captures.filter((capture) =>
+    (!station || capture.stationCode === station) &&
+    matchesStation(search, capture.stationCode, capture.stationName),
+  ), [captures, station, search]);
+  const groups = useMemo(() => groupCaptures(filteredCaptures), [filteredCaptures]);
+  // Virtualizar filas, no PCs completos: un solo PC puede tener muchas capturas.
+  const rows = useMemo(() => {
+    const result: EvidenceRow[] = [];
+    for (const group of groups) {
+      result.push({ key: `day-${group.day}`, type: "day", day: group.day });
+      for (const entry of group.stations) {
+        const key = `${group.day}-${entry.station}`;
+        result.push({ key: `station-${key}`, type: "station", ...entry });
+        for (let i = 0; i < entry.items.length; i += 3) {
+          result.push({
+            key: `tiles-${key}-${entry.items[i].id}`,
+            type: "tiles",
+            items: entry.items.slice(i, i + 3),
+            last: i + 3 >= entry.items.length,
+          });
+        }
+      }
+    }
+    return result;
+  }, [groups]);
+  useEffect(() => {
+    evidenceScroll.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [search, station]);
   const selectedIds = useMemo(() => selected.map((c) => c.id), [selected]);
 
   const toggle = (capture: PcCapture) => {
@@ -213,11 +265,14 @@ export default function PcEvidencePicker({
     <TouchableOpacity
       key={key}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={{ minHeight: 44, justifyContent: "center" }}
       className={`px-3 py-2 rounded-full mr-2 border ${
-        active ? "bg-[#A67C00] border-[#A67C00]" : "bg-white border-[#E3D9BC]"
+        active ? "bg-[#A67C00] border-[#A67C00] dark:border-[#A78A46]" : "bg-white dark:bg-[#152238] border-[#E3D9BC] dark:border-[#637A95]"
       }`}
     >
-      <Text className={`text-xs font-semibold ${active ? "text-white" : "text-[#8A7433]"}`}>
+      <Text className={`text-xs font-semibold ${active ? "text-white" : "text-[#8A7433] dark:text-[#AAB9CD]"}`}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -236,7 +291,7 @@ export default function PcEvidencePicker({
       <View key={capture.id} style={{ width: TILE }}>
         <TouchableOpacity onPress={() => setViewing(capture)} activeOpacity={0.85}>
           <View
-            style={{
+            style={themeStyle({
               width: TILE,
               height: TILE,
               borderRadius: 12,
@@ -244,7 +299,7 @@ export default function PcEvidencePicker({
               borderWidth: isSelected ? 3 : 1,
               borderColor: isSelected ? "#A67C00" : "#E3D9BC",
               backgroundColor: "#EFE9D8",
-            }}
+            })}
           >
             <ExpoImage
               source={{ uri: captureThumbnailUrl(capture.id) }}
@@ -267,22 +322,22 @@ export default function PcEvidencePicker({
                 <MaterialCommunityIcons
                   name="play-circle"
                   size={30}
-                  color="rgba(255,255,255,0.92)"
+                  color={themeColor("rgba(255,255,255,0.92)")}
                 />
               </View>
             )}
 
             {capture.status === "LINKED" && (
               <View
-                style={{
+                style={themeStyle({
                   position: "absolute",
                   bottom: 0, left: 0, right: 0,
                   backgroundColor: "rgba(0,0,0,0.55)",
                   paddingVertical: 2,
-                }}
+                })}
                 pointerEvents="none"
               >
-                <Text style={{ color: "#fff", fontSize: 9, textAlign: "center" }}>
+                <Text style={themeStyle({ color: "#fff", fontSize: 9, textAlign: "center" })}>
                   ya usada
                 </Text>
               </View>
@@ -298,7 +353,7 @@ export default function PcEvidencePicker({
           style={{ position: "absolute", top: 5, right: 5 }}
         >
           <View
-            style={{
+            style={themeStyle({
               width: 26,
               height: 26,
               borderRadius: 13,
@@ -307,15 +362,15 @@ export default function PcEvidencePicker({
               backgroundColor: isSelected ? "#A67C00" : "rgba(0,0,0,0.42)",
               borderWidth: 2,
               borderColor: "#fff",
-            }}
+            })}
           >
             {isSelected && (
-              <MaterialCommunityIcons name="check" size={15} color="#fff" />
+              <MaterialCommunityIcons name="check" size={15} color={themeColor("#fff")} />
             )}
           </View>
         </TouchableOpacity>
 
-        <Text className="text-[10px] text-[#8A7433] mt-1 text-center">
+        <Text className="text-[10px] text-[#8A7433] dark:text-[#AAB9CD] mt-1 text-center">
           {captureTime(capture.capturedAt)}
           {isVideo ? ` · ${capture.durationSeconds ?? 0}s` : ""}
         </Text>
@@ -323,20 +378,56 @@ export default function PcEvidencePicker({
     );
   };
 
+  const renderRow = ({ item }: { item: EvidenceRow }) => {
+    if (item.type === "day") {
+      return (
+        <Text className="text-[#6B5200] dark:text-[#E0B035] font-bold text-sm mb-2">
+          {captureDayLabel(item.day)}
+        </Text>
+      );
+    }
+    if (item.type === "station") {
+      const allSelected = item.items.every((c) => selectedIds.includes(c.id));
+      return (
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons name="monitor" size={14} color={themeColor("#A67C00")} />
+          <Text className="text-[#A67C00] dark:text-[#E0B035] text-xs font-semibold ml-1.5">
+            {item.station}
+          </Text>
+          <Text className="text-[#B7A87F] dark:text-[#AAB9CD] text-xs ml-2">{item.items.length}</Text>
+          <View style={{ flex: 1 }} />
+          <TouchableOpacity
+            onPress={() => selectGroup(item.items)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Text className="text-[#8A7433] dark:text-[#AAB9CD] text-[11px] font-semibold underline">
+              {allSelected ? "Quitar todas" : "Seleccionar todas"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return (
+      <View className="flex-row" style={{ gap: 10, marginBottom: item.last ? 16 : 10 }}>
+        {item.items.map(renderTile)}
+      </View>
+    );
+  };
+
   const body = (
     <>
-      <View className="flex-1 bg-[#FAF7EE]">
+      <View className="flex-1 bg-[#FAF7EE] dark:bg-[#0C1422]">
         {/* CABECERA */}
         <View
-          className="px-4 pb-3 bg-white border-b border-[#EDE4CC]"
+          className="px-4 pb-3 bg-white dark:bg-[#152238] border-b border-[#EDE4CC] dark:border-[#637A95]"
           style={{ paddingTop: isGallery ? 14 : insets.top + 12 }}
         >
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-3">
-              <Text className="text-lg font-bold text-[#6B5200]">
+              <Text className="text-lg font-bold text-[#6B5200] dark:text-[#E0B035]">
                 {isGallery ? "Escaneos" : "Evidencias del PC"}
               </Text>
-              <Text className="text-xs text-[#9A8A63] mt-0.5">
+              <Text className="text-xs text-[#9A8A63] dark:text-[#AAB9CD] mt-0.5">
                 {selected.length > 0
                   ? isGallery
                     ? `${selected.length} seleccionada${selected.length === 1 ? "" : "s"}`
@@ -346,111 +437,121 @@ export default function PcEvidencePicker({
             </View>
 
             <TouchableOpacity onPress={load} className="p-2 mr-1">
-              <MaterialCommunityIcons name="refresh" size={22} color="#A67C00" />
+              <MaterialCommunityIcons name="refresh" size={22} color={themeColor("#A67C00")} />
             </TouchableOpacity>
 
             {!isGallery && (
               <TouchableOpacity onPress={onClose} className="p-2">
-                <MaterialCommunityIcons name="close" size={24} color="#6B5200" />
+                <MaterialCommunityIcons name="close" size={24} color={themeColor("#6B5200")} />
               </TouchableOpacity>
             )}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3">
-            {chip("Todos los PCs", station === null, () => setStation(null), "all")}
-            {stations.map((code) => chip(code, station === code, () => setStation(code), code))}
+          <View className="mt-3 flex-row items-center rounded-xl border border-[#D8CEB2] dark:border-[#637A95] bg-[#FAF7EE] dark:bg-[#0C1422] pl-3">
+            <MaterialCommunityIcons name="magnify" size={22} color={themeColor("#6B5200")} />
+            <TextInput
+              value={search}
+              onChangeText={(value) => { setSearch(value); setStation(null); }}
+              placeholder="Buscar PC: 12 o Investigación"
+              placeholderTextColor={themeColor("#756337")}
+              accessibilityLabel="Buscar PC por nombre o número"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              style={themeStyle({ flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 10, color: "#6B5200", fontSize: 14 })}
+            />
+            {search.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearch("")}
+                accessibilityRole="button"
+                accessibilityLabel="Limpiar búsqueda"
+                style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
+              >
+                <MaterialCommunityIcons name="close-circle" size={20} color={themeColor("#756337")} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} className="mt-3">
+            {chip("Todos los PCs", station === null && !search, () => { setStation(null); setSearch(""); }, "all")}
+            {matchingStations.map((code) => chip(code, station === code, () => { setStation(code); setSearch(""); }, code))}
           </ScrollView>
 
-          <Text className="text-[#9A8A63] text-[11px] mt-2">
+          {!loading && !error && (search.trim() || station) && (
+            <Text accessibilityLiveRegion="polite" className="text-[#6B5200] dark:text-[#E0B035] text-xs mt-2">
+              {filteredCaptures.length} evidencia{filteredCaptures.length === 1 ? "" : "s"} · Últimas 24 horas
+            </Text>
+          )}
+          <Text className="text-[#9A8A63] dark:text-[#AAB9CD] text-[11px] mt-2">
             Toca la imagen para verla · Toca el círculo para seleccionarla
           </Text>
         </View>
 
         {/* CUERPO */}
-        <ScrollView
-          className="flex-1 px-4"
-          contentContainerStyle={{ paddingVertical: 16 }}
+        <FlatList
+          ref={evidenceScroll}
+          key={`${station ?? "all"}:${search}`}
+          data={loading || error ? [] : rows}
+          renderItem={renderRow}
+          keyExtractor={(item) => item.key}
+          extraData={selectedIds}
+          // Un margen de una pantalla a cada lado; las demas filas se desmontan.
+          windowSize={3}
+          initialNumToRender={6}
+          maxToRenderPerBatch={4}
+          updateCellsBatchingPeriod={50}
+          onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16 }}
           refreshControl={
             <RefreshControl refreshing={loading} onRefresh={load} tintColor="#A67C00" colors={["#A67C00"]} />
           }
-        >
-          {loading && (
-            <View className="items-center py-16">
-              <ActivityIndicator color="#A67C00" />
-              <Text className="text-[#9A8A63] mt-3 text-sm">Buscando evidencias…</Text>
+          ListEmptyComponent={
+            <View>
+              {loading && (
+                <View className="items-center py-16">
+                  <ActivityIndicator color={themeColor("#A67C00")} />
+                  <Text className="text-[#9A8A63] dark:text-[#AAB9CD] mt-3 text-sm">Buscando evidencias…</Text>
+                </View>
+              )}
+
+              {!loading && error && (
+                <View className="items-center py-14 px-6">
+                  <MaterialCommunityIcons name="wifi-off" size={40} color={themeColor("#C08A8A")} />
+                  <Text className="text-[#A85757] dark:text-[#FFA7A7] text-center mt-3 text-sm">{error}</Text>
+                  <TouchableOpacity
+                    onPress={load}
+                    className="mt-4 bg-[#A67C00] px-5 py-2.5 rounded-xl"
+                  >
+                    <Text className="text-white font-semibold">Reintentar</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {!loading && !error && groups.length === 0 && (
+                <View className="items-center py-14 px-8">
+                  <MaterialCommunityIcons name="monitor" size={40} color={themeColor("#C9B98B")} />
+                  <Text className="text-[#9A8A63] dark:text-[#AAB9CD] text-center mt-3 text-sm">
+                    {search.trim()
+                      ? matchingStations.length === 0
+                        ? `No encontramos PCs con “${search.trim()}”. Prueba con el número o parte del nombre.`
+                        : "Este PC no tiene evidencias en las últimas 24 horas. Prueba con otro PC o actualiza la lista."
+                      : station
+                        ? `${station} no tiene evidencias en las últimas 24 horas. Prueba con otro PC o actualiza la lista.`
+                        : "No hay evidencias capturadas desde los PCs en las últimas 24 horas. Revisa que el programa esté abierto en el monitor."}
+                  </Text>
+                </View>
+              )}
+
             </View>
-          )}
-
-          {!loading && error && (
-            <View className="items-center py-14 px-6">
-              <MaterialCommunityIcons name="wifi-off" size={40} color="#C08A8A" />
-              <Text className="text-[#A85757] text-center mt-3 text-sm">{error}</Text>
-              <TouchableOpacity
-                onPress={load}
-                className="mt-4 bg-[#A67C00] px-5 py-2.5 rounded-xl"
-              >
-                <Text className="text-white font-semibold">Reintentar</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {!loading && !error && groups.length === 0 && (
-            <View className="items-center py-14 px-8">
-              <MaterialCommunityIcons name="monitor" size={40} color="#C9B98B" />
-              <Text className="text-[#9A8A63] text-center mt-3 text-sm">
-                No hay evidencias capturadas desde los PCs en las últimas 24 horas.
-                Revisa que el programa esté abierto en el monitor.
-              </Text>
-            </View>
-          )}
-
-          {!loading &&
-            !error &&
-            groups.map((group) => (
-              <View key={group.day} className="mb-5">
-                <Text className="text-[#6B5200] font-bold text-sm mb-2">
-                  {captureDayLabel(group.day)}
-                </Text>
-
-                {group.stations.map((entry) => {
-                  const allSelected = entry.items.every((c) => selectedIds.includes(c.id));
-
-                  return (
-                    <View key={`${group.day}-${entry.station}`} className="mb-4">
-                      <View className="flex-row items-center mb-2">
-                        <MaterialCommunityIcons name="monitor" size={14} color="#A67C00" />
-                        <Text className="text-[#A67C00] text-xs font-semibold ml-1.5">
-                          {entry.station}
-                        </Text>
-                        <Text className="text-[#B7A87F] text-xs ml-2">
-                          {entry.items.length}
-                        </Text>
-
-                        <View style={{ flex: 1 }} />
-
-                        <TouchableOpacity
-                          onPress={() => selectGroup(entry.items)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Text className="text-[#8A7433] text-[11px] font-semibold underline">
-                            {allSelected ? "Quitar todas" : "Seleccionar todas"}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <View className="flex-row flex-wrap" style={{ gap: 10 }}>
-                        {entry.items.map(renderTile)}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-        </ScrollView>
+          }
+        />
 
         {/* PIE */}
         <View
-          className="px-4 pt-3 bg-white border-t border-[#EDE4CC]"
+          className="px-4 pt-3 bg-white dark:bg-[#152238] border-t border-[#EDE4CC] dark:border-[#637A95]"
           style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
         >
           {(selected.length > 0 || isGallery) && (
@@ -459,10 +560,10 @@ export default function PcEvidencePicker({
                 onPress={() => handleSaveToGallery(selected)}
                 disabled={busy !== null || selected.length === 0}
                 style={{ flex: 1, opacity: busy || selected.length === 0 ? 0.45 : 1 }}
-                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
+                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] dark:border-[#637A95] bg-[#FBF8F0] dark:bg-[#0C1422]"
               >
-                <MaterialCommunityIcons name="download" size={17} color="#8A7433" />
-                <Text className="text-[#8A7433] font-semibold text-[13px] ml-1.5">
+                <MaterialCommunityIcons name="download" size={17} color={themeColor("#8A7433")} />
+                <Text className="text-[#8A7433] dark:text-[#AAB9CD] font-semibold text-[13px] ml-1.5">
                   {busy === "gallery" ? "Guardando…" : "Guardar en galería"}
                 </Text>
               </TouchableOpacity>
@@ -471,10 +572,10 @@ export default function PcEvidencePicker({
                 onPress={handleShare}
                 disabled={busy !== null || selected.length === 0}
                 style={{ flex: 1, opacity: busy || selected.length === 0 ? 0.45 : 1 }}
-                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] bg-[#FBF8F0]"
+                className="flex-row items-center justify-center py-3 rounded-xl border border-[#D8CEB2] dark:border-[#637A95] bg-[#FBF8F0] dark:bg-[#0C1422]"
               >
-                <MaterialCommunityIcons name="share-variant" size={17} color="#8A7433" />
-                <Text className="text-[#8A7433] font-semibold text-[13px] ml-1.5">
+                <MaterialCommunityIcons name="share-variant" size={17} color={themeColor("#8A7433")} />
+                <Text className="text-[#8A7433] dark:text-[#AAB9CD] font-semibold text-[13px] ml-1.5">
                   {busy === "share" ? "Preparando…" : "Compartir"}
                 </Text>
               </TouchableOpacity>
@@ -488,7 +589,7 @@ export default function PcEvidencePicker({
                 onClose?.();
               }}
               className={`rounded-2xl py-4 items-center ${
-                selected.length ? "bg-[#A67C00]" : "bg-[#D8CEB2]"
+                selected.length ? "bg-[#A67C00]" : "bg-[#D8CEB2] dark:bg-[#332B19]"
               }`}
             >
               <Text className="text-white font-bold text-base">

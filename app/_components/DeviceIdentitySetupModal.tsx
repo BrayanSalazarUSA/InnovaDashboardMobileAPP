@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useMemo, useRef } from "react";
@@ -29,6 +30,7 @@ export default function DeviceIdentitySetupModal({
   onSave,
   isSaving = false,
 }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const opacity = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0.96)).current;
 
@@ -58,34 +60,34 @@ export default function DeviceIdentitySetupModal({
 
   return (
     <Modal visible={visible} transparent animationType="none">
-      <Animated.View style={[styles.backdrop, { opacity }]}>
+      <Animated.View style={themeStyle([styles.backdrop, { opacity }])}>
         <Pressable style={StyleSheet.absoluteFillObject} />
 
-        <Animated.View style={[styles.card, { transform: [{ scale: card }] }]}>
+        <Animated.View style={themeStyle([styles.card, { transform: [{ scale: card }] }])}>
           <View className="mb-4 flex-row items-start gap-3">
-            <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7E3] border border-[#E8C56B]">
-              <Ionicons name="tablet-landscape" size={22} color="#C77D00" />
+            <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF7E3] dark:bg-[#0C1422] border border-[#E8C56B] dark:border-[#637A95]">
+              <Ionicons name="tablet-landscape" size={22} color={themeColor("#C77D00")} />
             </View>
             <View className="flex-1">
-              <Text className="text-[22px] font-bold leading-7 text-[#0F172A]">
+              <Text className="text-[22px] font-bold leading-7 text-[#0F172A] dark:text-[#E8EDF5]">
                 Nombra este dispositivo
               </Text>
-              <Text className="mt-2 text-sm leading-5 text-[#475569]">
+              <Text className="mt-2 text-sm leading-5 text-[#475569] dark:text-[#7CC4FF]">
                 Usa algo fácil de reconocer como Mesa 1, Mesa 2 o Recepción.
                 Solo te lo pediremos una vez.
               </Text>
             </View>
           </View>
 
-          <View className="rounded-[22px] border border-[#DBEAFE] bg-[#F8FBFF] p-4">
-            <Text className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1D4ED8]">
+          <View className="rounded-[22px] border border-[#DBEAFE] dark:border-[#637A95] bg-[#F8FBFF] dark:bg-[#152238] p-4">
+            <Text className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1D4ED8] dark:text-[#7CC4FF]">
               Nombre visible
             </Text>
             <TextInput
               value={value}
               onChangeText={onChange}
               placeholder="Mesa 1"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={themeColor("#94A3B8")}
               autoFocus
               autoCapitalize="words"
               returnKeyType="done"
@@ -95,7 +97,7 @@ export default function DeviceIdentitySetupModal({
                   onSave();
                 }
               }}
-              className="mt-3 rounded-2xl border border-[#D6E4FF] bg-white px-4 py-4 text-base text-[#0F172A]"
+              className="mt-3 rounded-2xl border border-[#D6E4FF] dark:border-[#637A95] bg-white dark:bg-[#152238] px-4 py-4 text-base text-[#0F172A] dark:text-[#E8EDF5]"
               style={{ minHeight: 54 }}
             />
 
@@ -107,14 +109,14 @@ export default function DeviceIdentitySetupModal({
                   <TouchableOpacity
                     key={suggestion}
                     onPress={() => onChange(suggestion)}
-                    className={`rounded-full px-3 py-2 ${active ? "bg-[#1D4ED8]" : "bg-white"}`}
-                    style={{
+                    className={`rounded-full px-3 py-2 ${active ? "bg-[#1D4ED8]" : "bg-white dark:bg-[#152238]"}`}
+                    style={themeStyle({
                       borderWidth: 1,
                       borderColor: active ? "#1D4ED8" : "#E2E8F0",
-                    }}
+                    })}
                   >
                     <Text
-                      className={`text-xs font-semibold ${active ? "text-white" : "text-[#475569]"}`}
+                      className={`text-xs font-semibold ${active ? "text-white" : "text-[#475569] dark:text-[#7CC4FF]"}`}
                     >
                       {suggestion}
                     </Text>
@@ -131,7 +133,7 @@ export default function DeviceIdentitySetupModal({
                 onSave();
               }}
               disabled={!canSave || isSaving}
-              className={`flex-1 items-center justify-center rounded-2xl px-4 py-4 ${canSave && !isSaving ? "bg-[#0F172A]" : "bg-[#CBD5E1]"}`}
+              className={`flex-1 items-center justify-center rounded-2xl px-4 py-4 ${canSave && !isSaving ? "bg-[#0F172A]" : "bg-[#CBD5E1] dark:bg-[#1C2D43]"}`}
             >
               <Text className="text-base font-semibold text-white">
                 {isSaving ? "Guardando..." : "Guardar nombre"}

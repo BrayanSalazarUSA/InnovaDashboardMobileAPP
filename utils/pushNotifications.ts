@@ -43,18 +43,22 @@ function getProjectId() {
 }
 
 export async function getStoredExpoPushTokenAsync() {
+  if (Platform.OS === "web") return null;
   return SecureStore.getItemAsync(STORED_TOKEN_KEY);
 }
 
 export async function storeExpoPushTokenAsync(token: string) {
+  if (Platform.OS === "web") return;
   await SecureStore.setItemAsync(STORED_TOKEN_KEY, token);
 }
 
 export async function clearStoredExpoPushTokenAsync() {
+  if (Platform.OS === "web") return;
   await SecureStore.deleteItemAsync(STORED_TOKEN_KEY);
 }
 
 export async function getExpoPushTokenAsync() {
+  if (Platform.OS === "web") return null;
   const Notifications = await loadNotificationsModule();
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let finalStatus = existingStatus;

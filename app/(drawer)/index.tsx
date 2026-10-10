@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { ApiService } from "@/services/api";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -21,6 +22,7 @@ import ReportItem from "../components/common/ReportItem";
 import Button from "../components/ui/Button";
 
 export default function HomeScreen() {
+  const { themeColor, dark } = useAppTheme();
   const [reports, setReports] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -96,44 +98,44 @@ export default function HomeScreen() {
   };
 
   return (
-    <View className="flex-1 bg-[#F9F7F1] p-4">
+    <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] p-4">
       {/* 🔍 Buscador */}
-      <View className="flex-row items-center bg-white rounded-xl px-4 py-1 shadow mb-4">
+      <View className="flex-row items-center bg-white dark:bg-[#152238] rounded-xl px-4 py-1 shadow mb-4">
         <Ionicons
           name="search"
           size={20}
-          color="#8A6E28"
+          color={themeColor("#8A6E28")}
           style={{ marginRight: 8 }}
         />
         <TextInput
           placeholder="Buscar reportes..."
           value={search}
           onChangeText={setSearch}
-          className="flex-1 text-gray-800"
+          className="flex-1 text-gray-800 dark:text-[#E8EDF5]"
         />
       </View>
 
       {loading ? (
         <ActivityIndicator
           size="large"
-          color="#C9A13B"
+          color={themeColor("#C9A13B")}
           style={{ marginTop: 40 }}
         />
       ) : (
         <>
           {/* 🔹 Header con filtros */}
           <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-[#1C1C1C] font-semibold text-lg">
+            <Text className="text-[#1C1C1C] dark:text-[#E8EDF5] font-semibold text-lg">
               Reportes Pendientes ({filteredReports.length})
             </Text>
 
             <View className="flex-row items-center gap-2">
               <TouchableOpacity
                 onPress={() => setShowDatePicker(true)}
-                className="flex-row items-center px-3 py-2 rounded-xl border border-[#C9A13B] bg-white"
+                className="flex-row items-center px-3 py-2 rounded-xl border border-[#C9A13B] dark:border-[#A78A46] bg-white dark:bg-[#152238]"
               >
-                <Ionicons name="calendar-outline" size={18} color="#C9A13B" />
-                <Text className="text-[#A67C00] ml-2 font-medium">
+                <Ionicons name="calendar-outline" size={18} color={themeColor("#C9A13B")} />
+                <Text className="text-[#A67C00] dark:text-[#E0B035] ml-2 font-medium">
                   {dateFilter ? dateFilter : "Filtrar Fecha"}
                 </Text>
               </TouchableOpacity>
@@ -142,6 +144,7 @@ export default function HomeScreen() {
 
           {showDatePicker && (
             <DateTimePicker
+              themeVariant={dark ? "dark" : "light"}
               value={new Date()}
               mode="date"
               display={Platform.OS === "ios" ? "spinner" : "default"}

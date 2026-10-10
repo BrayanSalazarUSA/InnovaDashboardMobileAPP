@@ -44,9 +44,13 @@ type TicketUpdatePayload = {
 };
 
 function authHeaders(options: RequestOptions = {}) {
+  if (options.userId === null || options.userId === undefined) {
+    throw new Error("Se requiere una sesión activa para gestionar casos.");
+  }
+
   return {
-    Userid: String(options.userId || 1),
-    Role: options.role || "Admin",
+    Userid: String(options.userId),
+    Role: options.role || "Monitor",
   };
 }
 
@@ -96,6 +100,7 @@ export const SupportTicketsApi = {
     page?: number;
     size?: number;
     userId?: number | string | null;
+    role?: string;
   }) {
     const search = new URLSearchParams();
     if (params.query) search.set("query", params.query);
@@ -115,7 +120,7 @@ export const SupportTicketsApi = {
 
     return jsonRequest(`support-tickets?${search.toString()}`, {
       method: "GET",
-      headers: authHeaders({ userId: params.userId }),
+      headers: authHeaders({ userId: params.userId, role: params.role }),
     });
   },
 

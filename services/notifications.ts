@@ -1,6 +1,5 @@
 import { fetchWithRetry } from "@/utils/fetchWithRetry";
 import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
-import { MONITOR_ROLE, MONITOR_USER_ID } from "@/utils/monitorIdentity";
 
 const API_URL = resolveApiBaseUrl();
 
@@ -10,9 +9,13 @@ type RequestOptions = {
 };
 
 function authHeaders(options: RequestOptions = {}) {
+  if (options.userId === null || options.userId === undefined) {
+    throw new Error("Se requiere una sesión activa para consultar notificaciones.");
+  }
+
   return {
-    Userid: String(options.userId ?? MONITOR_USER_ID),
-    Role: options.role || MONITOR_ROLE,
+    Userid: String(options.userId),
+    Role: options.role || "Monitor",
   };
 }
 

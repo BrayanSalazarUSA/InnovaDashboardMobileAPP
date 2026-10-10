@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -39,6 +40,7 @@ export default function IncidentLocationsSelector({
   buildings = [],
   onLocationsChange,
 }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const mapRef = useRef<any>(null);
 
   const [incidentLocations, setIncidentLocations] = useState<any[]>([]);
@@ -146,7 +148,7 @@ export default function IncidentLocationsSelector({
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1 }}>
-        <Text style={styles.title}>Ubicaciones del incidente</Text>
+        <Text style={themeStyle(styles.title)}>Ubicaciones del incidente</Text>
 
         <View style={{ marginBottom: 20 }}>
           {currentRegion ? (
@@ -198,11 +200,11 @@ export default function IncidentLocationsSelector({
                     anchor={{ x: 0.5, y: 0.5 }}
                     tracksViewChanges
                   >
-                    <View style={styles.buildingMarkerWrap}>
-                      <View style={styles.buildingLabel}>
+                    <View style={themeStyle(styles.buildingMarkerWrap)}>
+                      <View style={themeStyle(styles.buildingLabel)}>
                         <Text
                           numberOfLines={1}
-                          style={styles.buildingLabelText}
+                          style={themeStyle(styles.buildingLabelText)}
                         >
                           {buildingName}
                         </Text>
@@ -214,14 +216,14 @@ export default function IncidentLocationsSelector({
               )}
             </MapView>
           ) : (
-            <View style={styles.noMap}>
+            <View style={themeStyle(styles.noMap)}>
               <MaterialCommunityIcons
                 name="map-marker-off"
                 size={48}
-                color="#999"
+                color={themeColor("#999")}
               />
-              <Text style={styles.noMapTitle}>Sin coordenadas</Text>
-              <Text style={styles.noMapSubtitle}>
+              <Text style={themeStyle(styles.noMapTitle)}>Sin coordenadas</Text>
+              <Text style={themeStyle(styles.noMapSubtitle)}>
                 Esta propiedad aún no tiene ubicación configurada.
               </Text>
             </View>
@@ -230,9 +232,9 @@ export default function IncidentLocationsSelector({
           {currentRegion && (
             <TouchableOpacity
               onPress={handleCenterMap}
-              style={styles.centerButton}
+              style={themeStyle(styles.centerButton)}
             >
-              <Ionicons name="locate" size={24} color="#fff" />
+              <Ionicons name="locate" size={24} color={themeColor("#fff")} />
             </TouchableOpacity>
           )}
         </View>
@@ -243,8 +245,8 @@ export default function IncidentLocationsSelector({
           data={incidentLocations}
           keyExtractor={(item) => item.id.toString()}
           renderItem={({ item, index }) => (
-            <View style={styles.card}>
-              <Text style={styles.cardText}>
+            <View style={themeStyle(styles.card)}>
+              <Text style={themeStyle(styles.cardText)}>
                 📍 Zona #{index + 1} —{" "}
                 {item.building
                   ? `${buildings.find((b) => b.id === item.building.id)?.name}${
@@ -257,7 +259,7 @@ export default function IncidentLocationsSelector({
                 <MaterialCommunityIcons
                   name="trash-can-outline"
                   size={20}
-                  color="#E53E3E"
+                  color={themeColor("#E53E3E")}
                 />
               </TouchableOpacity>
             </View>

@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -15,6 +16,7 @@ type Props = {
 };
 
 function IncidentLocationsViewer({ property, locations }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const mapRef = useRef<any>(null);
   const [region, setRegion] = useState<any>(null);
 
@@ -71,45 +73,45 @@ function IncidentLocationsViewer({ property, locations }: Props) {
     const isExterior = !item.building;
 
     return (
-      <View style={styles.locationCardWrapper}>
-        <View style={styles.locationLeftSide}>
+      <View style={themeStyle(styles.locationCardWrapper)}>
+        <View style={themeStyle(styles.locationLeftSide)}>
           <Ionicons
             name="location-sharp"
             size={22}
-            color="#1E88E5"
+            color={themeColor("#1E88E5")}
             style={{ marginRight: 6 }}
           />
-          <Text style={styles.locationZoneLabel}>Zona #{index + 1}</Text>
+          <Text style={themeStyle(styles.locationZoneLabel)}>Zona #{index + 1}</Text>
         </View>
 
-        <View style={styles.locationRightSide}>
-          <View style={styles.locationRow}>
+        <View style={themeStyle(styles.locationRightSide)}>
+          <View style={themeStyle(styles.locationRow)}>
             <MaterialCommunityIcons
               name={isExterior ? "tree" : "office-building"}
               size={18}
-              color="#555"
+              color={themeColor("#555")}
               style={{ marginRight: 4 }}
             />
-            <Text style={styles.locationText}>
+            <Text style={themeStyle(styles.locationText)}>
               {item.building?.name ?? "Zona exterior"}
             </Text>
           </View>
 
           {item.floor && (
-            <View style={styles.locationRow}>
+            <View style={themeStyle(styles.locationRow)}>
               <MaterialCommunityIcons
                 name="stairs"
                 size={18}
-                color="#555"
+                color={themeColor("#555")}
                 style={{ marginRight: 4 }}
               />
-              <Text style={styles.locationText}>Piso {item.floor}</Text>
+              <Text style={themeStyle(styles.locationText)}>Piso {item.floor}</Text>
             </View>
           )}
         </View>
       </View>
     );
-  }, []);
+  }, [themeColor, themeStyle]);
 
   const mapsModule = require("react-native-maps");
   const MapView = mapsModule.default;
@@ -118,15 +120,15 @@ function IncidentLocationsViewer({ property, locations }: Props) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Text style={styles.title}>Ubicaciones del incidente</Text>
+      <Text style={themeStyle(styles.title)}>Ubicaciones del incidente</Text>
 
       <View style={{ marginBottom: 10 }}>
         {region && (
           <TouchableOpacity
             onPress={resetToPropertyCenter}
-            style={styles.centerButton}
+            style={themeStyle(styles.centerButton)}
           >
-            <Ionicons name="locate" size={22} color="#333" />
+            <Ionicons name="locate" size={22} color={themeColor("#333")} />
           </TouchableOpacity>
         )}
 
@@ -160,11 +162,11 @@ function IncidentLocationsViewer({ property, locations }: Props) {
                     <MaterialCommunityIcons
                       name="map-marker"
                       size={25}
-                      color="#FF3D00"
+                      color={themeColor("#FF3D00")}
                     />
 
-                    <View style={styles.buildingLabel}>
-                      <Text style={styles.buildingLabelText}>
+                    <View style={themeStyle(styles.buildingLabel)}>
+                      <Text style={themeStyle(styles.buildingLabelText)}>
                         {loc.building?.name ?? "Exterior"}
                       </Text>
                     </View>
@@ -174,8 +176,8 @@ function IncidentLocationsViewer({ property, locations }: Props) {
             )}
           </MapView>
         ) : (
-          <View style={styles.noMap}>
-            <Text style={{ color: "#666" }}>
+          <View style={themeStyle(styles.noMap)}>
+            <Text style={themeStyle({ color: "#666" })}>
               No hay coordenadas disponibles.
             </Text>
           </View>

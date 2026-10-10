@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useEffect, useRef } from "react";
 import { Animated, Text, View } from "react-native";
@@ -29,6 +30,7 @@ const TONES = {
  * un toque de mas por cada tanda de evidencias.
  */
 export default function FlashNote({ note, onDone, bottom = 24 }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const opacity = useRef(new Animated.Value(0)).current;
   const shift = useRef(new Animated.Value(12)).current;
 
@@ -74,7 +76,7 @@ export default function FlashNote({ note, onDone, bottom = 24 }: Props) {
       }}
     >
       <View
-        style={{
+        style={themeStyle({
           flexDirection: "row",
           alignItems: "center",
           backgroundColor: tone.bg,
@@ -86,17 +88,17 @@ export default function FlashNote({ note, onDone, bottom = 24 }: Props) {
           shadowRadius: 14,
           shadowOffset: { width: 0, height: 6 },
           elevation: 8,
-        }}
+        })}
       >
-        <MaterialCommunityIcons name={tone.icon} size={20} color={tone.accent} />
+        <MaterialCommunityIcons name={tone.icon} size={20} color={themeColor(tone.accent)} />
         <Text
-          style={{
+          style={themeStyle({
             flex: 1,
             marginLeft: 10,
             color: "#F3EFE4",
             fontSize: 13.5,
             fontWeight: "600",
-          }}
+          })}
         >
           {note.text}
         </Text>

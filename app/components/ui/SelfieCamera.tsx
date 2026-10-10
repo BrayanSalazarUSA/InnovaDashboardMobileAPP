@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { CameraType, CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
@@ -35,6 +36,7 @@ export default function SelfieCamera({
   onCancel: () => void;
   onCaptured: (uri: string) => void;
 }) {
+  const { themeColor } = useAppTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>("front");
   const [busy, setBusy] = useState(false);
@@ -89,7 +91,7 @@ export default function SelfieCamera({
     if (!permission) {
       return (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={themeColor("#FFFFFF")} />
         </View>
       );
     }
@@ -97,11 +99,11 @@ export default function SelfieCamera({
     if (!permission.granted) {
       return (
         <View className="flex-1 items-center justify-center px-8">
-          <Ionicons name="camera-outline" size={44} color="#F2D98D" />
+          <Ionicons name="camera-outline" size={44} color={themeColor("#F2D98D")} />
           <Text className="text-white text-lg font-semibold mt-4 text-center">
             Permiso de camara
           </Text>
-          <Text className="text-[#D8D3C6] text-sm mt-2 text-center leading-5">
+          <Text className="text-[#D8D3C6] dark:text-[#AAB9CD] text-sm mt-2 text-center leading-5">
             Necesitamos la camara para la selfie del {contextLabel}.
           </Text>
 
@@ -142,22 +144,22 @@ export default function SelfieCamera({
             <TouchableOpacity
               onPress={onCancel}
               disabled={busy}
-              className="w-14 h-14 rounded-full items-center justify-center bg-white/15"
+              className="w-14 h-14 rounded-full items-center justify-center bg-white/15 dark:bg-[#152238]/15"
             >
-              <Ionicons name="close" size={24} color="#FFFFFF" />
+              <Ionicons name="close" size={24} color={themeColor("#FFFFFF")} />
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={() => void tomarFoto()}
               disabled={busy}
               activeOpacity={0.85}
-              className="w-20 h-20 rounded-full items-center justify-center bg-white mx-10"
+              className="w-20 h-20 rounded-full items-center justify-center bg-white dark:bg-[#152238] mx-10"
               style={{ opacity: busy ? 0.6 : 1 }}
             >
               {busy ? (
-                <ActivityIndicator color="#A67C00" />
+                <ActivityIndicator color={themeColor("#A67C00")} />
               ) : (
-                <View className="w-16 h-16 rounded-full border-4 border-[#C9A13B]" />
+                <View className="w-16 h-16 rounded-full border-4 border-[#C9A13B] dark:border-[#A78A46]" />
               )}
             </TouchableOpacity>
 
@@ -166,9 +168,9 @@ export default function SelfieCamera({
                 setFacing((actual) => (actual === "front" ? "back" : "front"))
               }
               disabled={busy}
-              className="w-14 h-14 rounded-full items-center justify-center bg-white/15"
+              className="w-14 h-14 rounded-full items-center justify-center bg-white/15 dark:bg-[#152238]/15"
             >
-              <Ionicons name="camera-reverse-outline" size={24} color="#FFFFFF" />
+              <Ionicons name="camera-reverse-outline" size={24} color={themeColor("#FFFFFF")} />
             </TouchableOpacity>
           </View>
         </View>

@@ -1,3 +1,5 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
+import UserAvatar from "@/app/components/common/UserAvatar";
 import Header from "@/app/components/common/Header";
 import EvidencesGallery from "@/app/components/ui/EvidencesGallery";
 import IncidentLocationsViewer from "@/app/components/ui/IncidentLocationsViewer";
@@ -8,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
-  Image,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -25,24 +26,20 @@ const statusLabels = {
 };
 
 export default function ReportDetail() {
+  const { themeStyle, themeColor } = useAppTheme();
   const { id } = useLocalSearchParams();
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  function shortenName(name: string, max = 10) {
-    if (!name) return "";
-    return name.length > max ? name.substring(0, max) + "..." : name;
-  }
-
   // 6 horas tiene de plazo
-  const canEditOrDelete = (createdAt, hours = 6) => {
+  const canEditOrDelete = (createdAt: string | null | undefined, hours = 6) => {
     if (!createdAt) return false;
 
     const createdDate = new Date(createdAt.replace(" ", "T")); // convertir string → Date
     const now = new Date();
 
-    const diffMs = now - createdDate;
+    const diffMs = now.getTime() - createdDate.getTime();
     const diffHours = diffMs / (1000 * 60 * 60);
 
     return diffHours <= hours;
@@ -113,36 +110,38 @@ export default function ReportDetail() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-[#F9F7F1]">
-        <ActivityIndicator size="large" color="#C9A13B" />
-        <Text className="text-gray-600 mt-3">Cargando reporte...</Text>
+      <View className="flex-1 items-center justify-center bg-[#F9F7F1] dark:bg-[#0C1422]">
+        <ActivityIndicator size="large" color={themeColor("#C9A13B")} />
+        <Text className="text-gray-600 dark:text-[#AAB9CD] mt-3">Cargando reporte...</Text>
       </View>
     );
   }
 
-  const { label, color } = statusLabels[report.status] || statusLabels.PENDING;
+  if (!report) return <View style={themeStyle({ flex: 1, backgroundColor: "white", padding: 24, justifyContent: "center" })}><Text style={themeStyle({ color: "#152238", fontSize: 18 })}>El reporte ya no está disponible.</Text><TouchableOpacity onPress={() => router.replace("/(drawer)")} style={{ minHeight: 48, marginTop: 16, justifyContent: "center" }}><Text style={themeStyle({ color: "#006BB3", fontWeight: "700" })}>Volver a reportes</Text></TouchableOpacity></View>;
+
+  const { label, color } = statusLabels[report.status as keyof typeof statusLabels] || statusLabels.PENDING;
 
   const isAllowed = canEditOrDelete(report.createdAt);
 
   return (
-    <View className="flex-1 bg-[#F9F7F1] mb-16">
+    <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] mb-16">
       <Header title="Detalle del Reporte" onBack={() => router.replace("/")} />
 
       <ScrollView className="p-4">
         {/* Encabezado principal */}
 
         {/* Encabezado principal */}
-        <View className="bg-white rounded-xl p-4 mb-4 shadow-sm flex-row items-center justify-between">
+        <View className="bg-white dark:bg-[#152238] rounded-xl p-4 mb-4 shadow-sm flex-row items-center justify-between">
           {/* Izquierda: Título + estado */}
           <View className="flex-1">
-            <Text className="text-[18px] font-semibold text-gray-900 mb-1">
+            <Text className="text-[18px] font-semibold text-gray-900 dark:text-[#E8EDF5] mb-1">
               {report.caseType.translate}
             </Text>
             <View
               className="self-start px-3 py-[2px] rounded-full"
-              style={{ backgroundColor: color + "20" }}
+              style={themeStyle({ backgroundColor: color + "20" })}
             >
-              <Text style={{ color, fontWeight: "600", fontSize: 12 }}>
+              <Text className="dark:text-[#E8EDF5]" style={themeStyle({ color, fontWeight: "600", fontSize: 12 })}>
                 {label}
               </Text>
             </View>
@@ -154,14 +153,14 @@ export default function ReportDetail() {
             {/* EDITAR */}
             <TouchableOpacity
               disabled={!isAllowed}
-              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8]" : "bg-gray-300"}`}
+              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
               onPress={() => router.push(`/new?id=${report.id}`)}
               style={{ opacity: isAllowed ? 1 : 0.5 }}
             >
               <MaterialCommunityIcons
                 name="pencil-outline"
                 size={20}
-                color={isAllowed ? "#C9A13B" : "#777"}
+                color={themeColor(isAllowed ? "#C9A13B" : "#777")}
               />
             </TouchableOpacity>
 
@@ -169,20 +168,20 @@ export default function ReportDetail() {
             <TouchableOpacity
               disabled={!isAllowed}
               onPress={() => handleDelete()}
-              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8]" : "bg-gray-300"}`}
+              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
               style={{ opacity: isAllowed ? 1 : 0.5 }}
             >
               <MaterialCommunityIcons
                 name="delete-outline"
                 size={20}
-                color={isAllowed ? "#E53935" : "#777"}
+                color={themeColor(isAllowed ? "#E53935" : "#777")}
               />
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Información principal */}
-        <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-[#EDE8D3]">
+        <View className="bg-white dark:bg-[#152238] rounded-2xl p-4 mb-4 shadow-sm border border-[#EDE8D3] dark:border-[#637A95]">
           <InfoRow label="Propiedad" value={report.property.name} />
           <InfoRow label="Fecha" value={report.incidentDate} />
           <InfoRow
@@ -190,78 +189,42 @@ export default function ReportDetail() {
             value={`${report.incidentStartTime} - ${report.incidentEndTime}`}
           />
           <InfoRow label="Detalles del reporte" value={report.reportDetails} />
-          <Text> </Text>
+          <Text className="dark:text-[#E8EDF5]"> </Text>
         </View>
 
         {/* Personas involucradas */}
         {/* Personas involucradas */}
-        <View className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-[#EDE8D3]">
+        <View className="bg-white dark:bg-[#152238] rounded-2xl p-4 mb-4 shadow-sm border border-[#EDE8D3] dark:border-[#637A95]">
           {/* Título */}
           <SectionTitle text="Personas involucradas" />
 
-          <View className="flex-row items-center justify-between mt-3">
-            {/* --- Reportado por --- */}
-            <View className="flex-row items-center flex-1">
-              {/* Avatar */}
-              <View className="w-10 h-10 rounded-full bg-[#F4EBD0] border border-[#C9A13B] mr-3 items-center justify-center">
-                {report?.contributedBy?.image ? (
-                  <Image
-                    source={{ uri: BUCKET_URL + report.contributedBy.image }}
-                    className="w-full h-full rounded-full"
-                  />
-                ) : (
-                  <Text className="text-[#A67C00] font-semibold text-lg">
-                    {report.contributedBy?.name?.[0] || "?"}
-                  </Text>
-                )}
-              </View>
-
-              <View>
-                <Text className="text-[12px] text-gray-500">Reportado por</Text>
-                <Text className="text-gray-900 font-semibold">
-                  {shortenName(report.contributedBy.name, 12)}
-                </Text>
+          <View style={{ marginTop: 16, gap: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <UserAvatar name={report.contributedBy?.name} image={report.contributedBy?.image} size={48} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={themeStyle({ fontSize: 12, color: "#536476" })}>Reportado por</Text>
+                <Text style={themeStyle({ color: "#152238", fontSize: 16, lineHeight: 22, fontWeight: "600", marginTop: 3 })}>{report.contributedBy?.name || "Sin responsable"}</Text>
               </View>
             </View>
-
-            {/* Separador vertical */}
-            <View className="w-[1px] h-10 bg-[#EDE8D3] mx-3" />
-
-            {/* --- Atendido por --- */}
-            <View className="flex-row items-center flex-1">
-              {/* Avatar */}
-              <View className="w-10 h-10 rounded-full bg-[#F4EBD0] border border-[#C9A13B] mr-3 items-center justify-center">
-                {report?.madeBy?.image ? (
-                  <Image
-                    source={{ uri: BUCKET_URL + report.madeBy.image }}
-                    className="w-full h-full rounded-full"
-                  />
-                ) : (
-                  <Text className="text-[#A67C00] font-semibold text-lg">
-                    {shortenName(report?.madeBy?.name, 12) || "?"}
-                  </Text>
-                )}
-              </View>
-
-              <View>
-                <Text className="text-[12px] text-gray-500">Atendido por</Text>
-                <Text className="text-gray-900 font-semibold">
-                  {report?.madeBy?.name || "Sin asignar"}
-                </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <UserAvatar name={report.madeBy?.name} image={report.madeBy?.image} size={48} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={themeStyle({ fontSize: 12, color: "#536476" })}>Atendido por</Text>
+                <Text style={themeStyle({ color: "#152238", fontSize: 16, lineHeight: 22, fontWeight: "600", marginTop: 3 })}>{report.madeBy?.name || "Sin asignar"}</Text>
               </View>
             </View>
           </View>
         </View>
 
         {/* Seguimientos */}
-        <View className="bg-white rounded-2xl p-4 mb-6 shadow-sm border border-[#EDE8D3]">
+        <View className="bg-white dark:bg-[#152238] rounded-2xl p-4 mb-6 shadow-sm border border-[#EDE8D3] dark:border-[#637A95]">
           <SectionTitle text="Seguimientos" />
 
           {report.followings?.length > 0 ? (
             report.followings.map((f: any, index: number) => (
               <View
                 key={f.id || index}
-                className="bg-[#F9F7F1] rounded-xl p-3 mb-3 border border-[#E4D8B4]"
+                className="bg-[#F9F7F1] dark:bg-[#0C1422] rounded-xl p-3 mb-3 border border-[#E4D8B4] dark:border-[#637A95]"
               >
                 {/* Encabezado con cámara y hora */}
                 <View className="flex-row items-center justify-between mb-1">
@@ -269,10 +232,10 @@ export default function ReportDetail() {
                     <MaterialCommunityIcons
                       name="cctv"
                       size={18}
-                      color="#A67C00"
+                      color={themeColor("#A67C00")}
                       style={{ marginRight: 6 }}
                     />
-                    <Text className="text-gray-900 font-semibold">
+                    <Text className="text-gray-900 dark:text-[#E8EDF5] font-semibold">
                       {f.camera || "Cámara desconocida"}
                     </Text>
                   </View>
@@ -281,30 +244,30 @@ export default function ReportDetail() {
                     <Ionicons
                       name="time-outline"
                       size={15}
-                      color="#6A5F3B"
+                      color={themeColor("#6A5F3B")}
                       style={{ marginRight: 4 }}
                     />
-                    <Text className="text-xs text-gray-700 font-medium">
+                    <Text className="text-xs text-gray-700 dark:text-[#E8EDF5] font-medium">
                       {f?.time || "Sin Hora"}
                     </Text>
                   </View>
                 </View>
 
                 {/* Descripción */}
-                <Text className="text-gray-800 text-sm mb-1">
+                <Text className="text-gray-800 dark:text-[#E8EDF5] text-sm mb-1">
                   {f.description || "Sin descripción registrada."}
                 </Text>
 
                 {/* Tipo de hora (si aplica) */}
-                <View className="self-start px-2 py-0.5 rounded-full bg-[#EDE8D3]">
-                  <Text className="text-[11px] text-[#6A5F3B] font-medium">
+                <View className="self-start px-2 py-0.5 rounded-full bg-[#EDE8D3] dark:bg-[#1C2D43]">
+                  <Text className="text-[11px] text-[#6A5F3B] dark:text-[#AAB9CD] font-medium">
                     {f?.category || "EE.UU"}
                   </Text>
                 </View>
               </View>
             ))
           ) : (
-            <Text className="text-gray-500 text-center italic mt-2">
+            <Text className="text-gray-500 dark:text-[#AAB9CD] text-center italic mt-2">
               No hay seguimientos registrados aún.
             </Text>
           )}
@@ -312,7 +275,7 @@ export default function ReportDetail() {
         <EvidencesGallery report={report} BUCKET_URL={BUCKET_URL} />
         {/* Ubicaciones del incidente */}
         {report?.incidentLocations?.length > 0 && (
-          <View className="bg-white rounded-2xl p-4 mb-6 shadow-sm border border-[#EDE8D3]">
+          <View className="bg-white dark:bg-[#152238] rounded-2xl p-4 mb-6 shadow-sm border border-[#EDE8D3] dark:border-[#637A95]">
             <SectionTitle text="Ubicaciones del incidente" />
 
             <IncidentLocationsViewer
@@ -328,8 +291,8 @@ export default function ReportDetail() {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <Text className="text-gray-700 text-[14px] mb-1">
-      <Text className="font-semibold">{label}: </Text>
+    <Text className="text-gray-700 dark:text-[#E8EDF5] text-[14px] mb-1">
+      <Text className="font-semibold dark:text-[#E8EDF5]">{label}: </Text>
       {value}
     </Text>
   );
@@ -337,7 +300,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 function SectionTitle({ text }: { text: string }) {
   return (
-    <Text className="text-[#6A5F3B] text-xs uppercase font-semibold tracking-wide mb-1">
+    <Text className="text-[#6A5F3B] dark:text-[#AAB9CD] text-xs uppercase font-semibold tracking-wide mb-1">
       {text}
     </Text>
   );

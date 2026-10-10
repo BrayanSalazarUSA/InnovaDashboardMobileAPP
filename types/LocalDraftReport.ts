@@ -6,6 +6,15 @@ export type LocalDraftReport = {
   createdAt: string;
   updatedAt: string;
 
+  // Usuario que creo o reclamo el borrador en este dispositivo compartido.
+  // Se mantienen opcionales para poder leer borradores creados por versiones
+  // anteriores de la app sin perderlos.
+  ownerUserId?: number | string;
+  ownerUserName?: string;
+  lastEditedByUserId?: number | string;
+  lastEditedByUserName?: string;
+  submittedReportId?: number | string;
+
   // IDs (para submit)
   propertyId: string;
   incidentId: string;

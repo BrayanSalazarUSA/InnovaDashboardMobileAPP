@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/providers/ThemeProvider";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { memo } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
@@ -12,17 +13,18 @@ function buildGoogleMapsUrl(latitude: number, longitude: number) {
 }
 
 function IncidentLocationsViewerWeb({ property, locations }: Props) {
+  const { themeStyle, themeColor } = useAppTheme();
   const propertyLabel = property?.name ?? "propiedad";
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Ubicaciones del incidente</Text>
+    <View style={themeStyle(styles.container)}>
+      <Text style={themeStyle(styles.title)}>Ubicaciones del incidente</Text>
 
-      <View style={styles.noticeCard}>
-        <MaterialCommunityIcons name="monitor-eye" size={28} color="#A67C00" />
-        <View style={styles.noticeContent}>
-          <Text style={styles.noticeTitle}>Mapa no disponible en web</Text>
-          <Text style={styles.noticeText}>
+      <View style={themeStyle(styles.noticeCard)}>
+        <MaterialCommunityIcons name="monitor-eye" size={28} color={themeColor("#A67C00")} />
+        <View style={themeStyle(styles.noticeContent)}>
+          <Text style={themeStyle(styles.noticeTitle)}>Mapa no disponible en web</Text>
+          <Text style={themeStyle(styles.noticeText)}>
             La vista detallada del mapa sigue disponible en móvil. En navegador
             te mostramos las ubicaciones registradas para {propertyLabel}.
           </Text>
@@ -30,10 +32,10 @@ function IncidentLocationsViewerWeb({ property, locations }: Props) {
       </View>
 
       {locations.length === 0 ? (
-        <View style={styles.emptyState}>
-          <Ionicons name="location-outline" size={34} color="#B7B7B7" />
-          <Text style={styles.emptyTitle}>No hay ubicaciones registradas</Text>
-          <Text style={styles.emptyText}>
+        <View style={themeStyle(styles.emptyState)}>
+          <Ionicons name="location-outline" size={34} color={themeColor("#B7B7B7")} />
+          <Text style={themeStyle(styles.emptyTitle)}>No hay ubicaciones registradas</Text>
+          <Text style={themeStyle(styles.emptyText)}>
             Cuando el reporte tenga puntos guardados, aparecerán aquí.
           </Text>
         </View>
@@ -44,30 +46,30 @@ function IncidentLocationsViewerWeb({ property, locations }: Props) {
           const hasCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude);
 
           return (
-            <View key={location.id ?? `${latitude}-${longitude}-${index}`} style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={styles.zoneBadge}>
-                  <Text style={styles.zoneBadgeText}>Zona #{index + 1}</Text>
+            <View key={location.id ?? `${latitude}-${longitude}-${index}`} style={themeStyle(styles.card)}>
+              <View style={themeStyle(styles.cardHeader)}>
+                <View style={themeStyle(styles.zoneBadge)}>
+                  <Text style={themeStyle(styles.zoneBadgeText)}>Zona #{index + 1}</Text>
                 </View>
                 {location.floor ? (
-                  <Text style={styles.floorText}>Piso {location.floor}</Text>
+                  <Text style={themeStyle(styles.floorText)}>Piso {location.floor}</Text>
                 ) : null}
               </View>
 
-              <View style={styles.infoRow}>
+              <View style={themeStyle(styles.infoRow)}>
                 <MaterialCommunityIcons
                   name={location.building ? "office-building-outline" : "pine-tree"}
                   size={18}
-                  color="#666"
+                  color={themeColor("#666")}
                 />
-                <Text style={styles.infoText}>
+                <Text style={themeStyle(styles.infoText)}>
                   {location.building?.name ?? "Zona exterior"}
                 </Text>
               </View>
 
-              <View style={styles.infoRow}>
-                <Ionicons name="navigate-outline" size={18} color="#666" />
-                <Text style={styles.infoText}>
+              <View style={themeStyle(styles.infoRow)}>
+                <Ionicons name="navigate-outline" size={18} color={themeColor("#666")} />
+                <Text style={themeStyle(styles.infoText)}>
                   {hasCoordinates
                     ? `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
                     : "Sin coordenadas disponibles"}
@@ -77,10 +79,10 @@ function IncidentLocationsViewerWeb({ property, locations }: Props) {
               {hasCoordinates ? (
                 <Pressable
                   onPress={() => Linking.openURL(buildGoogleMapsUrl(latitude, longitude))}
-                  style={styles.linkButton}
+                  style={themeStyle(styles.linkButton)}
                 >
-                  <Ionicons name="open-outline" size={16} color="#1E88E5" />
-                  <Text style={styles.linkButtonText}>Abrir en Google Maps</Text>
+                  <Ionicons name="open-outline" size={16} color={themeColor("#1E88E5")} />
+                  <Text style={themeStyle(styles.linkButtonText)}>Abrir en Google Maps</Text>
                 </Pressable>
               ) : null}
             </View>

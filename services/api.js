@@ -1,12 +1,14 @@
 import { runWithCacheFallback } from "@/utils/apiCache";
 import { fetchWithRetry } from "@/utils/fetchWithRetry";
 import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
+import { ReportEvidenceRulesService, reportAuthorization } from "./reportEvidenceRules";
+import { MobileAuthError } from "./mobileAuth";
 import { Platform } from "react-native";
+import { prepareSilentVideo, cleanupSilentVideos } from "./silentVideo";
 
 const API_URL = resolveApiBaseUrl();
 const CATALOG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const RECENT_REPORTS_CACHE_TTL_MS = 15 * 60 * 1000;
-const MIN_PENDING_REPORT_EVIDENCES = 2;
 
 function parseApiPayload(raw) {
   try {
@@ -49,6 +51,8 @@ function buildPendingReportPayload(data) {
     });
 
   return {
+    clientSubmissionId: data.clientSubmissionId,
+    draftCreatedByUserId: data.draftCreatedByUserId,
     property: data.property,
     contributedBy: data.contributedBy,
     caseType: data.caseType,
@@ -154,9 +158,10 @@ async function appendEvidenceToFormData(formData, file, index) {
   });
 }
 
-async function appendEvidencesToFormData(formData, evidenceFiles) {
+async function appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles) {
   for (const [index, file] of evidenceFiles.entries()) {
-    await appendEvidenceToFormData(formData, file, index);
+    const prepared = await prepareSilentVideo(file, temporaryFiles);
+    await appendEvidenceToFormData(formData, prepared, index);
   }
 }
 
@@ -253,7 +258,8 @@ export const ApiService = {
       throw err;
     }
   },
-  createReport: async (data) => {
+  createReport: async (data, session) => {
+    const temporaryFiles = [];
     try {
       const evidenceFiles = normalizeEvidenceFiles(data.evidences || []);
 
@@ -263,13 +269,11 @@ export const ApiService = {
         ? data.linkedCaptureIds.filter((id) => id !== null && id !== undefined)
         : [];
 
-      if (
-        evidenceFiles.length + linkedCaptureIds.length <
-        MIN_PENDING_REPORT_EVIDENCES
-      ) {
-        throw new Error(
-          `Debes adjuntar al menos ${MIN_PENDING_REPORT_EVIDENCES} evidencias antes de enviar el reporte.`,
-        );
+      // Refresh on every attempt; the server validates the current rule.
+      const authorization = reportAuthorization(session);
+      await ReportEvidenceRulesService.getEffective(session);
+      if (Number(data.submittedByUserId) !== session.user.id) {
+        throw new MobileAuthError("El usuario de envío no corresponde a tu sesión. Vuelve a ingresar.", "REPORT_SESSION_EXPIRED", 401);
       }
 
       const formData = new FormData();
@@ -280,12 +284,14 @@ export const ApiService = {
       if (linkedCaptureIds.length > 0) {
         formData.append("linkedCaptureIds", JSON.stringify(linkedCaptureIds));
       }
-      await appendEvidencesToFormData(formData, evidenceFiles);
+      await appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles);
 
       const response = await fetch(`${API_URL}/pending-reports`, {
         method: "POST",
         headers: {
-          Userid: data.contributedBy.id.toString(),
+          Userid: session.user.id.toString(),
+          Authorization: authorization,
+          ...(data.clientSubmissionId ? { "Idempotency-Key": data.clientSubmissionId } : {}),
         },
         body: formData,
       });
@@ -293,6 +299,9 @@ export const ApiService = {
       const textResponse = await response.text();
       const result = parseApiPayload(textResponse);
 
+      if (response.status === 401 || response.status === 403) {
+        throw new MobileAuthError("Tu sesión ya no es válida. Vuelve a ingresar; el reporte permanece como borrador.", "REPORT_SESSION_EXPIRED", 401);
+      }
       if (!response.ok) {
         const backendMessage = getErrorMessageFromPayload(result);
         throw new Error(
@@ -304,15 +313,19 @@ export const ApiService = {
       return result;
     } catch (error) {
       console.error("Error completo al enviar reporte:", error);
+      if (error instanceof MobileAuthError) throw error;
       throw new Error(normalizeNetworkErrorMessage(error));
+    } finally {
+      await cleanupSilentVideos(temporaryFiles);
     }
   },
   addPendingEvidences: async (reportId, evidences, userId) => {
+    const temporaryFiles = [];
     try {
       const formData = new FormData();
       const evidenceFiles = normalizeEvidenceFiles(evidences);
 
-      await appendEvidencesToFormData(formData, evidenceFiles);
+      await appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles);
 
       const response = await fetch(
         `${API_URL}/pending-reports/${reportId}/asignar-evidencia`,
@@ -345,6 +358,8 @@ export const ApiService = {
     } catch (error) {
       console.error("Error al añadir evidencias:", error);
       throw error;
+    } finally {
+      await cleanupSilentVideos(temporaryFiles);
     }
   },
   uploadPendingEvidencesSafely: async (reportId, evidences = [], userId) => {
@@ -362,6 +377,7 @@ export const ApiService = {
                   uri: file.uri,
                   type: inferEvidenceType(file),
                   name: inferEvidenceName(file, index),
+                  file: file.file,
                 },
               ],
               userId,
