@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { AppState } from "react-native";
 
+import { setControlledSessionToken } from "@/utils/controlledTransport";
 import { MobileAuthService } from "@/services/mobileAuth";
 import type { AuthSession, AuthenticatedUser, LoginUser } from "@/types/auth";
 
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isRestoring, setIsRestoring] = useState(true);
+  useEffect(() => { setControlledSessionToken(session?.reportToken ?? null); }, [session]);
 
   useEffect(() => {
     let mounted = true;
@@ -56,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const restore = async () => {
       try {
         const restored = await MobileAuthService.restoreSession();
-        if (mounted) setSession(restored);
+        if (mounted) { setControlledSessionToken(restored?.reportToken ?? null); setSession(restored); }
       } finally {
         if (mounted) setIsRestoring(false);
       }
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password,
     );
     await MobileAuthService.saveSession(authenticated);
+    setControlledSessionToken(authenticated.reportToken ?? null);
     setSession(authenticated);
   }, []);
 
@@ -89,7 +92,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         passwordConfirmation,
       );
       await MobileAuthService.saveSession(authenticated);
-      setSession(authenticated);
+      setControlledSessionToken(authenticated.reportToken ?? null);
+    setSession(authenticated);
     },
     [],
   );
@@ -101,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       for (const save of beforeSignOut.current) await save();
       await MobileAuthService.clearSession();
       setClosingError(null);
+      setControlledSessionToken(null);
       setSession(null);
     })();
     signOutInProgress.current = closing;
@@ -113,6 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const updated = { ...renewed, authenticatedAt: session.authenticatedAt, shiftEndsAt: session.shiftEndsAt,
       expiresAt: new Date(Math.min(new Date(session.expiresAt).getTime(), new Date(renewed.expiresAt).getTime())).toISOString() };
     await MobileAuthService.saveSession(updated);
+    setControlledSessionToken(updated.reportToken ?? null);
     setSession(updated);
   }, [session]);
 

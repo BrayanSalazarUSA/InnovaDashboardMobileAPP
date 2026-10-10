@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 const RETRYABLE_METHODS = new Set(["GET", "HEAD"]);
 
 type FetchRetryOptions = {
@@ -44,7 +45,7 @@ export async function fetchWithRetry(
 
   while (true) {
     try {
-      return await fetch(input, init);
+      return await controlledFetch(input, init);
     } catch (error) {
       if (
         !shouldRetry ||

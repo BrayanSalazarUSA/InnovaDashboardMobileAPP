@@ -1,3 +1,4 @@
+import { controlledMediaSource, controlledFetch, isOurApi } from "@/utils/controlledTransport";
 import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
@@ -7,6 +8,7 @@ import React from "react";
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Text,
   TouchableOpacity,
   View,
@@ -81,7 +83,7 @@ export default function MediaViewer({
             visible ? <VideoPlayback key={uri} uri={uri} /> : null
           ) : (
             <ExpoImage
-              source={{ uri }}
+              source={controlledMediaSource(uri)}
               style={{ width: "100%", height: "100%" }}
               contentFit="contain"
               cachePolicy="memory-disk"
@@ -136,12 +138,39 @@ export default function MediaViewer({
 
 function VideoPlayback({ uri }: { uri: string }) {
   const [attempt, setAttempt] = React.useState(0);
+  if (Platform.OS === "web" && isOurApi(uri)) {
+    return <WebProtectedVideo key={attempt} uri={uri} onRetry={() => setAttempt((value) => value + 1)} />;
+  }
   return <VideoPlaybackAttempt key={attempt} uri={uri} onRetry={() => setAttempt((value) => value + 1)} />;
+}
+
+// HTML video cannot set authorization headers. Fetch only the opened video;
+// release the temporary URL when the viewer closes. Native playback streams directly.
+function WebProtectedVideo({ uri, onRetry }: { uri: string; onRetry: () => void }) {
+  const [localUri, setLocalUri] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    let objectUrl: string | null = null;
+    void (async () => {
+      try {
+        const response = await controlledFetch(uri, { signal: controller.signal });
+        if (!response.ok) throw new Error("Video no disponible");
+        const blob = await response.blob();
+        if (active) { objectUrl = URL.createObjectURL(blob); setLocalUri(objectUrl); }
+      } catch { if (active) setFailed(true); }
+    })();
+    return () => { active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [uri]);
+  if (failed) return <TouchableOpacity accessibilityRole="button" onPress={onRetry}><Text style={{ color: "white" }}>No se pudo cargar el video. Toca para reintentar.</Text></TouchableOpacity>;
+  if (!localUri) return <ActivityIndicator color="#fff" />;
+  return <VideoPlaybackAttempt uri={localUri} onRetry={onRetry} />;
 }
 
 function VideoPlaybackAttempt({ uri, onRetry }: { uri: string; onRetry: () => void }) {
   const { themeStyle, themeColor } = useAppTheme();
-  const player = useVideoPlayer(uri, (instance) => {
+  const player = useVideoPlayer(controlledMediaSource(uri), (instance) => {
     instance.loop = false;
     instance.play();
   });

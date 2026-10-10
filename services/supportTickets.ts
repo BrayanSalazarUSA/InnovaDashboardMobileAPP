@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import { fetchWithRetry } from "@/utils/fetchWithRetry";
 import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
 
@@ -178,7 +179,7 @@ export const SupportTicketsApi = {
       type: file.type || "image/jpeg",
       name: file.name || "support_evidence.jpg",
     } as any);
-    const response = await fetch(`${API_URL}/support-tickets/${ticketId}/mobile-attachments`, {
+    const response = await controlledFetch(`${API_URL}/support-tickets/${ticketId}/mobile-attachments`, {
       method: "POST",
       headers: authHeaders(options),
       body: formData,

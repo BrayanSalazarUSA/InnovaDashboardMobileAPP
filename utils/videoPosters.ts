@@ -1,3 +1,4 @@
+import { controlledMediaSource } from "./controlledTransport";
 import { createVideoPlayer, type VideoThumbnail } from "expo-video";
 
 // One decoder at a time, with a bounded cache; never play videos in the grid.
@@ -15,7 +16,7 @@ export function getVideoPoster(uri: string): Promise<VideoThumbnail | null> {
     const player = createVideoPlayer(null);
     try {
       player.muted = true;
-      await player.replaceAsync(uri);
+      await player.replaceAsync(controlledMediaSource(uri));
       const [poster] = await player.generateThumbnailsAsync(0, { maxWidth: 400, maxHeight: 400 });
       if (!poster) return null;
       cache.set(uri, poster);

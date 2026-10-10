@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import {
   AttendanceDashboard,
   AttendanceEmployee,
@@ -188,7 +189,7 @@ export const AttendanceApi = {
     }
 
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(
+      await controlledFetch(
         buildUrl(
           `attendance/sessions/${sessionId}/break-start${
             params.toString() ? `?${params.toString()}` : ""
@@ -210,7 +211,7 @@ export const AttendanceApi = {
     }
 
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(
+      await controlledFetch(
         buildUrl(
           `attendance/sessions/${sessionId}/break-end${
             params.toString() ? `?${params.toString()}` : ""
@@ -231,7 +232,7 @@ export const AttendanceApi = {
     securityCode?: string | null,
   ) {
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(buildUrl(`attendance/sessions/${sessionId}/clock-out-fast`), {
+      await controlledFetch(buildUrl(`attendance/sessions/${sessionId}/clock-out-fast`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -282,7 +283,7 @@ export const AttendanceApi = {
     payload?: { clockOutAt?: string | null; note?: string; reviewedBy?: string },
   ) {
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(buildUrl(`attendance/sessions/${sessionId}/admin-close`), {
+      await controlledFetch(buildUrl(`attendance/sessions/${sessionId}/admin-close`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -299,7 +300,7 @@ export const AttendanceApi = {
     payload?: { note?: string; reviewedBy?: string },
   ) {
     const result = await parseResponse<ApiActionResponse<AttendanceSessionSummary>>(
-      await fetch(buildUrl(`attendance/sessions/${sessionId}/approve-auto-close`), {
+      await controlledFetch(buildUrl(`attendance/sessions/${sessionId}/approve-auto-close`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -322,7 +323,7 @@ export const AttendanceApi = {
     payload?: { approvedMinutes?: number | null; reviewNote?: string; reviewedBy?: string },
   ) {
     return parseResponse<AttendanceOvertimeRequest>(
-      await fetch(buildUrl(`time-adjustments/${id}/approve`), {
+      await controlledFetch(buildUrl(`time-adjustments/${id}/approve`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -337,7 +338,7 @@ export const AttendanceApi = {
     payload?: { reviewNote?: string; reviewedBy?: string },
   ) {
     return parseResponse<AttendanceOvertimeRequest>(
-      await fetch(buildUrl(`time-adjustments/${id}/reject`), {
+      await controlledFetch(buildUrl(`time-adjustments/${id}/reject`), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

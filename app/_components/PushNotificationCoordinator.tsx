@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useRootNavigationState, useRouter } from "expo-router";
@@ -25,7 +26,7 @@ async function registerTokenWithBackend(params: {
   deviceName: string;
   userId: number | string;
 }) {
-  const response = await fetch(
+  const response = await controlledFetch(
     `${API_URL.replace(/\/$/, "")}/mobile/push-token`,
     {
       method: "POST",

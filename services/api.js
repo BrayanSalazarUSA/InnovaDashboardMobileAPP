@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import { runWithCacheFallback } from "@/utils/apiCache";
 import { fetchWithRetry } from "@/utils/fetchWithRetry";
 import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
@@ -123,7 +124,7 @@ async function resolveWebEvidenceBlob(file) {
     file.uri.startsWith("data:") ||
     file.uri.startsWith("http")
   ) {
-    const response = await fetch(file.uri);
+    const response = await controlledFetch(file.uri);
     if (!response.ok) {
       throw new Error(
         `No se pudo leer la evidencia ${file.name || ""} antes de enviarla.`,
@@ -286,7 +287,7 @@ export const ApiService = {
       }
       await appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles);
 
-      const response = await fetch(`${API_URL}/pending-reports`, {
+      const response = await controlledFetch(`${API_URL}/pending-reports`, {
         method: "POST",
         headers: {
           Userid: session.user.id.toString(),
@@ -327,7 +328,7 @@ export const ApiService = {
 
       await appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles);
 
-      const response = await fetch(
+      const response = await controlledFetch(
         `${API_URL}/pending-reports/${reportId}/asignar-evidencia`,
         {
           method: "PUT",
@@ -397,7 +398,7 @@ export const ApiService = {
   },
   updateReport: async (id, data, userId) => {
     try {
-      const response = await fetch(`${API_URL}/pending-reports/${id}`, {
+      const response = await controlledFetch(`${API_URL}/pending-reports/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -452,7 +453,7 @@ export const ApiService = {
 
   deleteReport: async (id, userId) => {
     try {
-      const response = await fetch(`${API_URL}/pending-reports/${id}`, {
+      const response = await controlledFetch(`${API_URL}/pending-reports/${id}`, {
         method: "DELETE",
         headers: {
           Userid: userId?.toString() || "0",
@@ -473,7 +474,7 @@ export const ApiService = {
   },
   deletePendingEvidence: async (reportId, evidence, userId) => {
     try {
-      const response = await fetch(
+      const response = await controlledFetch(
         `${API_URL}/pending-reports/${reportId}/eliminar-evidencia`,
         {
           method: "PUT",

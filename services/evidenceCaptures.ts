@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
 
 const API_URL = resolveApiBaseUrl();
@@ -75,7 +76,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await controlledFetch(`${API_URL}${path}`, {
       ...init,
       signal: controller.signal,
     });

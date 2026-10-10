@@ -6,6 +6,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
 function load(file, mocks, globals = {}) {
   const exports = {};
+  mocks = { '@/utils/controlledTransport': { controlledFetch: globals.fetch || (async () => { throw new Error('Unexpected controlled fetch'); }) }, ...mocks };
   const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, { exports, require: name => { if (!(name in mocks)) throw new Error(`Unexpected dependency: ${name}`); return mocks[name]; }, console, Blob, URL, ...globals }, { filename: file });
   return exports;

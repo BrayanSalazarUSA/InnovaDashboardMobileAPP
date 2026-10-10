@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import logo from "../assets/images/logo.png";
 import { initializeDiagnostics } from "../utils/diagnostics";
+import EquipmentAccessGate from "./_components/EquipmentAccessGate";
 import ShiftNotice from "./_components/ShiftNotice";
 import LoginScreen from "./_components/LoginScreen";
 import ProtocolNotificationCoordinator from "./_components/ProtocolNotificationCoordinator";
@@ -124,11 +125,13 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AppThemeProvider>
         <AuthProvider>
+          <EquipmentAccessGate>
           <AppContent
             isLoading={isLoading}
             fadeAnim={fadeAnim}
             scaleAnim={scaleAnim}
           />
+          </EquipmentAccessGate>
         </AuthProvider>
         </AppThemeProvider>
       </SafeAreaProvider>

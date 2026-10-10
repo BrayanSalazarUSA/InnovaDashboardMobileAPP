@@ -1,3 +1,4 @@
+import { controlledFetch } from "@/utils/controlledTransport";
 import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import type { ReportImage } from "@/app/(drawer)/new";
@@ -33,7 +34,7 @@ export async function persistDraftEvidence(image: ReportImage, key: string): Pro
     if (!blob) {
       if (image.file instanceof Blob) blob = image.file;
       else {
-        const response = await fetch(image.uri);
+        const response = await controlledFetch(image.uri);
         if (!response.ok) throw new Error("No se pudo leer la evidencia. Vuelve a adjuntarla.");
         blob = await response.blob();
       }

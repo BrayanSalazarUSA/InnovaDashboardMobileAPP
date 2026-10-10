@@ -1,3 +1,4 @@
+import { controlledMediaSource } from "@/utils/controlledTransport";
 import { useAppTheme } from "@/providers/ThemeProvider";
 import {
   saveCapturesToGallery,
@@ -302,7 +303,7 @@ export default function PcEvidencePicker({
             })}
           >
             <ExpoImage
-              source={{ uri: captureThumbnailUrl(capture.id) }}
+              source={controlledMediaSource(captureThumbnailUrl(capture.id))}
               style={{ width: "100%", height: "100%" }}
               contentFit="cover"
               cachePolicy="memory-disk"

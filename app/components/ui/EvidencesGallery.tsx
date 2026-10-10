@@ -1,3 +1,5 @@
+import { resolveApiBaseUrl } from "@/utils/apiBaseUrl";
+import { controlledMediaSource } from "@/utils/controlledTransport";
 import { useAppTheme } from "@/providers/ThemeProvider";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
@@ -15,6 +17,9 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
     const raw = evidence?.url || evidence?.path || evidence?.uri || "";
 
     if (!raw) return "";
+    if (process.env.EXPO_PUBLIC_CONTROLLED_LOCAL === "true" && raw.startsWith("PENDING_REPORTS/")) {
+      return `${resolveApiBaseUrl()}/pending-reports/evidence-proxy?path=${encodeURIComponent(raw)}`;
+    }
     if (raw.startsWith("http")) return raw;
     return `${BUCKET_URL}${raw}`;
   };
@@ -32,7 +37,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
 
   const resolveThumbUri = (evidence: any, all: any[]) => {
     const own = evidence?.thumbnailPath;
-    if (own) return own.startsWith("http") ? own : `${BUCKET_URL}${own}`;
+    if (own) return resolveEvidenceUri({ path: own });
 
     const sequence = sequenceOf(evidence);
     if (!sequence) return "";
@@ -98,7 +103,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                   <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] dark:border-[#637A95] bg-[#20242B] items-center justify-center overflow-hidden">
                     {thumbUri ? (
                       <ExpoImage
-                        source={{ uri: thumbUri }}
+                        source={controlledMediaSource(thumbUri)}
                         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
                         contentFit="cover"
                         cachePolicy="memory-disk"
@@ -125,7 +130,7 @@ export default function EvidencesGallery({ report, BUCKET_URL }: any) {
                   <View className="w-full aspect-square rounded-xl border border-[#EDE8D3] dark:border-[#637A95] bg-[#F4F1E6] dark:bg-[#1C2D43] overflow-hidden">
                     <ExpoImage
                       key={`${uri}-${i}`}
-                      source={{ uri }}
+                      source={controlledMediaSource(uri)}
                       style={{ width: "100%", height: "100%" }}
                       contentFit="cover"
                       cachePolicy="memory-disk"

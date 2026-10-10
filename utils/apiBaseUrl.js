@@ -60,6 +60,19 @@ function getExpoHost() {
 
 export function resolveApiBaseUrl() {
   const envUrl = normalizeUrl(process.env.EXPO_PUBLIC_API_BASE_URL);
+  if (process.env.EXPO_PUBLIC_CONTROLLED_LOCAL === "true") {
+    if (!envUrl || !isPrivateNetworkHost(extractHost(envUrl))) {
+      throw new Error("Las pruebas locales requieren una API explícita en localhost o en la red privada.");
+    }
+    const expoHost = getExpoHost();
+    if (Constants.appOwnership === "expo" && expoHost && isPrivateNetworkHost(expoHost)
+        && ["localhost", "127.0.0.1"].includes(extractHost(envUrl))) {
+      const local = new URL(envUrl);
+      local.hostname = expoHost;
+      return local.toString().replace(/\/$/, "");
+    }
+    return envUrl;
+  }
   const isDevelopmentRuntime =
     typeof __DEV__ !== "undefined"
       ? __DEV__

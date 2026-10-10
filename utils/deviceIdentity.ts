@@ -3,6 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
+const STABLE_DEVICE_KEY = "innova_official_device_identity_v1";
+
 const DEVICE_ID_KEY = "innova_device_id";
 const DEVICE_NAME_KEY = "innova_device_name";
 
@@ -29,6 +31,8 @@ export async function getStoredDeviceIdAsync() {
 }
 
 export async function getOrCreateDeviceIdAsync() {
+  const official = await readDeviceValue(STABLE_DEVICE_KEY);
+  if (official) return JSON.parse(official).deviceId as string;
   const stored = await getStoredDeviceIdAsync();
   if (stored && stored.trim()) {
     return stored.trim();
@@ -40,6 +44,8 @@ export async function getOrCreateDeviceIdAsync() {
 }
 
 export async function getStoredDeviceNameAsync() {
+  const official = await readDeviceValue(STABLE_DEVICE_KEY);
+  if (official) return JSON.parse(official).deviceName as string;
   const value = await readDeviceValue(DEVICE_NAME_KEY);
   const normalized = value ? normalizeDeviceName(value) : null;
   return normalized && normalized.length > 0 ? normalized : null;

@@ -1,3 +1,4 @@
+import { controlledHeaders } from "@/utils/controlledTransport";
 // expo-file-system/legacy: en SDK 54 el import principal expone la API nueva
 // (File / Paths) y downloadAsync vive en la ruta legacy.
 import * as FileSystem from "expo-file-system/legacy";
@@ -17,7 +18,7 @@ import {
  */
 async function downloadToCache(capture: PcCapture): Promise<string> {
   const target = `${FileSystem.cacheDirectory}${captureFileName(capture)}`;
-  const result = await FileSystem.downloadAsync(captureFileUrl(capture.id), target);
+  const result = await FileSystem.downloadAsync(captureFileUrl(capture.id), target, { headers: controlledHeaders(captureFileUrl(capture.id)) });
 
   if (result.status !== 200) {
     throw new Error(`No se pudo descargar la evidencia (HTTP ${result.status}).`);
