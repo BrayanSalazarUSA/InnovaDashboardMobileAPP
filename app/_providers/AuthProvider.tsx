@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { AppState } from "react-native";
 
-import { setControlledSessionToken } from "@/utils/controlledTransport";
+import { setControlledSessionToken, onControlledSessionExpired } from "@/utils/controlledTransport";
 import { MobileAuthService } from "@/services/mobileAuth";
 import type { AuthSession, AuthenticatedUser, LoginUser } from "@/types/auth";
 
@@ -111,6 +111,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signOutInProgress.current = closing;
     try { await closing; } finally { signOutInProgress.current = null; }
   }, []);
+
+  useEffect(() => onControlledSessionExpired(() => {
+    void signOut().catch(() => setClosingError("No se pudo guardar el borrador antes de cerrar la sesión. Conserva la app abierta e intenta nuevamente."));
+  }), [signOut]);
 
   const renewSession = useCallback(async (password: string) => {
     if (!session) throw new Error("Vuelve a ingresar con tu nueva contraseña.");

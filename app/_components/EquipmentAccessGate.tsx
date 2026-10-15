@@ -1,3 +1,4 @@
+import { useAuth } from "@/app/_providers/AuthProvider";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAppTheme } from "@/providers/ThemeProvider";
@@ -7,6 +8,8 @@ import { onControlledAccessDenied } from "@/utils/controlledTransport";
 
 export default function EquipmentAccessGate({ children }: { children: React.ReactNode }) {
   const { themeStyle } = useAppTheme();
+  const { signOut } = useAuth();
+  const revoked = useRef(false);
   const [status, setStatus] = useState<DeviceAccessStatus | null>(null);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -22,6 +25,15 @@ export default function EquipmentAccessGate({ children }: { children: React.Reac
     checking.current = true;
     try {
       const next = await getDeviceAccessStatus();
+      if (next.status === "REVOKED" || next.status === "REJECTED") revoked.current = true;
+      if (next.status === "APPROVED" && revoked.current) {
+        try { await signOut(); }
+        catch {
+          if (alive.current) setError("No se pudo guardar el borrador para volver a ingresar. Conserva la app abierta e intenta nuevamente.");
+          return;
+        }
+        revoked.current = false;
+      }
       if (alive.current) { setStatus(next); setNeedsName(false); setNetworkDenied(false); setError(null); }
     } catch (e) {
       if (alive.current) {
@@ -30,7 +42,7 @@ export default function EquipmentAccessGate({ children }: { children: React.Reac
         else setError("No pudimos comprobar la autorización. Revisa el Wi-Fi; volveremos a intentarlo automáticamente.");
       }
     } finally { checking.current = false; if (alive.current) setLoading(false); }
-  }, []);
+  }, [signOut]);
   useEffect(() => {
     alive.current = true;
     void getStoredDeviceNameAsync().then(value => { if (alive.current && value) setName(value); }).catch(() => {});

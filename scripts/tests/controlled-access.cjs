@@ -24,6 +24,16 @@ function load(file, mocks, globals={}) {
  let denied=0;const remove=transport.onControlledAccessDenied(()=>denied++);status=403;
  await transport.controlledFetch('https://other.invalid/api');assert.equal(denied,0);
  await transport.controlledFetch('https://local.invalid/api/test');assert.equal(denied,1);remove();
+ let expired=0;const stopExpired=transport.onControlledSessionExpired(()=>expired++);status=401;
+ await transport.controlledFetch('https://local.invalid/api/properties');assert.equal(expired,1,'rejected operational session must close safely');
+ for(const url of ['https://local.invalid/api/mobile-access/status','https://local.invalid/api/mobile-auth/login','https://other.invalid/api']) await transport.controlledFetch(url);
+ assert.equal(expired,1,'bootstrap failures and other servers must not close a user session');
+ await transport.controlledFetch('https://local.invalid/api/test',{headers:{Authorization:'Bearer old-session'}});assert.equal(expired,1,'a stale explicit token must not close the newer session');stopExpired();
+ let release;let staleExpired=0;
+ const delayed=load('utils/controlledTransport.ts',{'./apiBaseUrl':{resolveApiBaseUrl:()=> 'https://local.invalid/api'}},{fetch:()=>new Promise(resolve=>{release=resolve;})});
+ delayed.setControlledSessionToken('old');delayed.onControlledSessionExpired(()=>staleExpired++);
+ const pendingRequest=delayed.controlledFetch('https://local.invalid/api/test');delayed.setControlledSessionToken('new');release({status:401});await pendingRequest;
+ assert.equal(staleExpired,0,'a delayed failure from the previous user must not log out the next user');
  const rows=new Map();let requestBody;let offline=true;let generated=0;
  const api=load('services/deviceAccess.ts',{
   '@react-native-async-storage/async-storage':{default:{getItem:async key=>rows.get(key)||null,setItem:async(key,value)=>rows.set(key,value)}},
@@ -38,5 +48,5 @@ function load(file, mocks, globals={}) {
  await assert.rejects(()=>api.requestDeviceApproval('Mesa 1'));const first=requestBody.installationId;offline=false;
  await api.requestDeviceApproval('Mesa 1');assert.equal(requestBody.installationId,first);assert.equal(generated,1);
  assert.equal(JSON.parse(rows.get(api.STABLE_DEVICE_KEY)).deviceId,'permanent-mesa');
- console.log('Passed: credential isolation, explicit auth, denial notification, durable enrollment retry and server-owned equipment identity.');
+ console.log('Passed: credential isolation, explicit auth, denial/session-expiry notifications, safe user transition, durable enrollment retry and server-owned equipment identity.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

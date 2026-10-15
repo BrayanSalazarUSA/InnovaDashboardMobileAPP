@@ -96,3 +96,16 @@ La protección está activa en el perfil local. `mobile.access.enforced` sigue d
 6. Revisar el piloto y luego habilitar la restricción por etapas. No eliminar registros históricos ni retirar todos los equipos simultáneamente.
 
 Esta fase entrega una implementación local verificable y mantiene producción intacta. No sustituye la validación del APK y de las integraciones antes de su activación real.
+
+
+## Reactivar una instalación bloqueada (15 de octubre)
+
+En Equipos oficiales, un equipo bloqueado ahora tiene la acción **Reactivar**. El administrador selecciona la instalación revocada y confirma. La identidad, el nombre y los protocolos de la mesa se conservan. La app debe iniciar sesión nuevamente: las sesiones revocadas no recuperan validez. No se habilita un token Expo antiguo; el celular registra el suyo después de ingresar.
+
+Para una reinstalación nueva se sigue usando **Autorizar o reemplazar** sobre su nueva solicitud y se selecciona la mesa existente. Reactivar no permite mover una instalación entre mesas ni reemplazar una instalación activa. Las acciones se registran en el historial y rechazan versiones obsoletas.
+
+Validación adicional: pruebas del servicio/filtro y de la renovación de sesión; prueba HTTP local de bloqueo, reactivación, repetición segura, rechazo sin permisos y acceso con sesión nueva. Ejecutar desde el backend: `python3 scripts/controlled_reactivation_smoke.py` (deja su equipo ficticio bloqueado). El registro Brayan Browser no se desbloqueó automáticamente.
+
+Para esta prueba se usan Innova en **8082** y el dashboard en **5174** (`controlled-local`). El 15 de octubre se verificó que el puerto 8080 estaba ocupado por el backend del proyecto Ronda. Comprobar el proyecto, no solo el código HTTP, antes de atribuir un rechazo de acceso a Innova. La app móvil tiene su URL de pruebas en `.env.local`; actualizar/reiniciar Expo tras cambiarla.
+
+Desplegar el backend con `mobile.access.enforced=false` mantiene la compatibilidad y no corta las apps antiguas. Con `true` se rechazan sus llamadas operativas sin credencial de instalación/sesión válida; también se bloquean los equipos de la sala aún sin actualizar. La activación debe coordinarse con dashboard y capturador Windows, cuyos clientes antiguos tampoco envían la nueva autorización. El bloqueo del servidor no borra cachés/descargas del celular ni privatiza enlaces S3 previamente públicos. Antes de prometer “no podrán ver nada” hay que abordar también el acceso directo a archivos. No se cambió producción ni la privacidad del bucket en esta fase.
