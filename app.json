@@ -2,7 +2,7 @@
   "expo": {
     "name": "Innova Dashboard App",
     "slug": "pending-reports-mobile",
-    "version": "3.4.2",
+    "version": "3.4.3",
     "orientation": "portrait",
     "icon": "./assets/images/logo-innova.png",
     "scheme": "pendingreportsmobile",
@@ -23,7 +23,7 @@
       "package": "com.vinixius99.pendingreportsmobile",
       "googleServicesFile": "./config/google-services.json",
       "googleMapsApiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc",
-      "versionCode": 30402,
+      "versionCode": 30403,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyC5w6JDrPKalwOGCYjatejmSHDyP63jQdc"
