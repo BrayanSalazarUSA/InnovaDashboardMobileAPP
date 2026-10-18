@@ -7,11 +7,21 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import android.util.Log
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 class SilentVideoPackage : ReactPackage {
@@ -21,6 +31,7 @@ class SilentVideoPackage : ReactPackage {
 
 class SilentVideoModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private val worker = Executors.newSingleThreadExecutor()
+  private val activeTransformers = ConcurrentHashMap<String, Transformer>()
   override fun getName() = "SilentVideo"
 
   @ReactMethod
@@ -29,7 +40,8 @@ class SilentVideoModule(private val context: ReactApplicationContext) : ReactCon
       try {
         promise.resolve(stripAudio(source))
       } catch (error: Exception) {
-        promise.reject("SILENT_VIDEO_FAILED", "No se pudo quitar el audio del video. No se envió este archivo. Intenta nuevamente o selecciona otro video.", error)
+        Log.w(TAG, "Fast audio removal failed (${error.javaClass.simpleName}): ${error.message}")
+        prepareWithTransformer(source, promise, error)
       }
     }
   }
@@ -81,6 +93,9 @@ class SilentVideoModule(private val context: ReactApplicationContext) : ReactCon
         metadata.setDataSource(context, uri)
         val rotation = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
         if (!webm && rotation in listOf(0, 90, 180, 270)) writer.setOrientationHint(rotation)
+      } catch (error: Exception) {
+        // Some camera exports have incomplete metadata but can still be remuxed.
+        Log.w(TAG, "Video rotation metadata unavailable (${error.javaClass.simpleName})")
       } finally { metadata.release() }
 
       val track = writer.addTrack(format)
@@ -130,8 +145,104 @@ class SilentVideoModule(private val context: ReactApplicationContext) : ReactCon
     }
   }
 
+  @androidx.annotation.OptIn(UnstableApi::class)
+  private fun prepareWithTransformer(source: String, promise: Promise, fastPathError: Exception) {
+    context.runOnUiQueueThread {
+      var output: File? = null
+      try {
+        val uri = Uri.parse(source)
+        require(uri.scheme == "file" || uri.scheme == "content") { "Expected a local video" }
+        val directory = File(context.cacheDir, "silent-videos").apply { mkdirs() }
+        output = File.createTempFile("silent-compatible-", ".mp4", directory)
+        val outputPath = output!!.absolutePath
+        check(output!!.delete()) { "Could not prepare compatible video output" }
+        val editedVideo = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+          .setRemoveAudio(true)
+          .build()
+        val transformer = Transformer.Builder(context)
+          // Compatible H.264 is copied; unusual camera formats are transcoded.
+          .setVideoMimeType(MimeTypes.VIDEO_H264)
+          .addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+              activeTransformers.remove(outputPath)
+              worker.execute {
+                try {
+                  verifySilentVideo(outputPath)
+                  promise.resolve(Arguments.createMap().apply {
+                    putString("uri", Uri.fromFile(File(outputPath)).toString())
+                    putString("type", "video/mp4")
+                    putBoolean("temporary", true)
+                    putString("method", "compatible")
+                  })
+                } catch (error: Exception) {
+                  File(outputPath).delete()
+                  rejectPreparation(promise, error, fastPathError)
+                }
+              }
+            }
+
+            override fun onError(
+              composition: Composition,
+              exportResult: ExportResult,
+              exportException: ExportException
+            ) {
+              activeTransformers.remove(outputPath)
+              File(outputPath).delete()
+              rejectPreparation(promise, exportException, fastPathError)
+            }
+          })
+          .build()
+        activeTransformers[outputPath] = transformer
+        transformer.start(editedVideo, outputPath)
+      } catch (error: Exception) {
+        output?.absolutePath?.let { activeTransformers.remove(it) }
+        output?.delete()
+        rejectPreparation(promise, error, fastPathError)
+      }
+    }
+  }
+
+  private fun verifySilentVideo(path: String) {
+    val verification = MediaExtractor()
+    try {
+      verification.setDataSource(path)
+      var videoTracks = 0
+      var audioTracks = 0
+      for (index in 0 until verification.trackCount) {
+        val mime = verification.getTrackFormat(index).getString(MediaFormat.KEY_MIME) ?: ""
+        if (mime.startsWith("video/")) videoTracks++
+        if (mime.startsWith("audio/")) audioTracks++
+      }
+      require(videoTracks > 0 && audioTracks == 0) { "Invalid silent video" }
+      require(File(path).length() > 0L) { "Empty silent video" }
+    } finally {
+      verification.release()
+    }
+  }
+
+  private fun rejectPreparation(promise: Promise, error: Exception, fastPathError: Exception) {
+    Log.e(
+      TAG,
+      "Compatible audio removal failed (${error.javaClass.simpleName}): ${error.message}; " +
+        "fast path was ${fastPathError.javaClass.simpleName}: ${fastPathError.message}"
+    )
+    promise.reject(
+      "SILENT_VIDEO_FAILED",
+      "No se pudo preparar este formato de video sin audio. Selecciona otro video o vuelve a exportarlo.",
+      error
+    )
+  }
+
   override fun invalidate() {
+    context.runOnUiQueueThread {
+      activeTransformers.values.forEach { it.cancel() }
+      activeTransformers.clear()
+    }
     worker.shutdownNow()
     super.invalidate()
+  }
+
+  companion object {
+    private const val TAG = "InnovaSilentVideo"
   }
 }

@@ -117,8 +117,6 @@ export default function NewReport() {
   const pendingSaves = useRef(0);
   const [draftSaving, setDraftSaving] = useState(false);
   const [draftSaveError, setDraftSaveError] = useState<string | null>(null);
-  const mayChangeResponsible = Boolean(draftId) && !isEditMode;
-
   /* =========================
      ESTADOS
   ========================== */
@@ -618,6 +616,16 @@ export default function NewReport() {
   ========================== */
   const performSubmit = useCallback(
     async (confirmedPropertyId: string) => {
+      if (!monitorId) {
+        setFormFeedback({
+          title: "Falta el responsable",
+          message: "Selecciona la persona responsable del reporte antes de enviarlo.",
+          actionLabel: "Seleccionar responsable",
+          icon: "account-alert-outline",
+        });
+        return;
+      }
+
       if (!description.trim()) {
         setFormFeedback({
           title: "Falta la descripción",
@@ -959,11 +967,13 @@ export default function NewReport() {
               monitors={availableMonitors}
               selectedId={monitorId}
               onSelect={setMonitorId}
-              disabled={Boolean(user) && !mayChangeResponsible}
+              disabled={isEditMode && user?.roleName?.toLowerCase() === "monitor"}
               helperText={
                 isEditMode
-                  ? "El responsable original se conserva al editar."
-                  : mayChangeResponsible ? "Borrador de relevo: puedes conservar o cambiar el responsable." : "Se completa con la persona que inició sesión."
+                  ? user?.roleName?.toLowerCase() === "monitor"
+                    ? "Al editar, el responsable se conserva. Un supervisor puede reasignarlo."
+                    : "Como supervisor, puedes corregir el responsable del reporte."
+                  : "Se preselecciona tu usuario. Cámbialo si envías el reporte por otra persona."
               }
             />
 

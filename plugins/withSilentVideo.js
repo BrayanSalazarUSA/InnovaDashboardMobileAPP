@@ -1,5 +1,5 @@
 /* global __dirname */
-const { withMainApplication, withDangerousMod } = require("expo/config-plugins");
+const { withAppBuildGradle, withMainApplication, withDangerousMod } = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
@@ -10,9 +10,21 @@ function patch(contents) {
   return contents.replace(marker, `${marker}\n              add(SilentVideoPackage())`);
 }
 
+function patchDependencies(contents) {
+  const dependency = 'implementation("androidx.media3:media3-transformer:1.8.0")';
+  if (contents.includes(dependency)) return contents;
+  const marker = 'implementation("com.facebook.react:react-android")';
+  if (!contents.includes(marker)) throw new Error("Cannot add Media3 Transformer dependency");
+  return contents.replace(marker, `${marker}\n    ${dependency}`);
+}
+
 module.exports = function withSilentVideo(config) {
   config = withMainApplication(config, (mod) => {
     mod.modResults.contents = patch(mod.modResults.contents);
+    return mod;
+  });
+  config = withAppBuildGradle(config, (mod) => {
+    mod.modResults.contents = patchDependencies(mod.modResults.contents);
     return mod;
   });
   return withDangerousMod(config, ["android", (mod) => {
@@ -23,3 +35,4 @@ module.exports = function withSilentVideo(config) {
   }]);
 };
 module.exports.patch = patch;
+module.exports.patchDependencies = patchDependencies;

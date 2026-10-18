@@ -6,6 +6,7 @@ import IncidentLocationsViewer from "@/app/components/ui/IncidentLocationsViewer
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
+import { useAuth } from "../../_providers/AuthProvider";
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +28,7 @@ const statusLabels = {
 
 export default function ReportDetail() {
   const { themeStyle, themeColor } = useAppTheme();
+  const { user } = useAuth();
   const { id } = useLocalSearchParams();
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -121,7 +123,11 @@ export default function ReportDetail() {
 
   const { label, color } = statusLabels[report.status as keyof typeof statusLabels] || statusLabels.PENDING;
 
-  const isAllowed = canEditOrDelete(report.createdAt);
+  const roleName = user?.roleName?.toLowerCase();
+  const canEditAnyReport = roleName === "supervisor" || roleName === "admin";
+  const isResponsible = String(report.contributedBy?.id) === String(user?.id);
+  const isEditAllowed = canEditAnyReport || (isResponsible && canEditOrDelete(report.createdAt));
+  const isDeleteAllowed = canEditOrDelete(report.createdAt);
 
   return (
     <View className="flex-1 bg-[#F9F7F1] dark:bg-[#0C1422] mb-16">
@@ -152,29 +158,29 @@ export default function ReportDetail() {
           <View className="flex-row items-center gap-3">
             {/* EDITAR */}
             <TouchableOpacity
-              disabled={!isAllowed}
-              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
+              disabled={!isEditAllowed}
+              className={`p-2 rounded-full ${isEditAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
               onPress={() => router.push(`/new?id=${report.id}`)}
-              style={{ opacity: isAllowed ? 1 : 0.5 }}
+              style={{ opacity: isEditAllowed ? 1 : 0.5 }}
             >
               <MaterialCommunityIcons
                 name="pencil-outline"
                 size={20}
-                color={themeColor(isAllowed ? "#C9A13B" : "#777")}
+                color={themeColor(isEditAllowed ? "#C9A13B" : "#777")}
               />
             </TouchableOpacity>
 
             {/* ELIMINAR */}
             <TouchableOpacity
-              disabled={!isAllowed}
+              disabled={!isDeleteAllowed}
               onPress={() => handleDelete()}
-              className={`p-2 rounded-full ${isAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
-              style={{ opacity: isAllowed ? 1 : 0.5 }}
+              className={`p-2 rounded-full ${isDeleteAllowed ? "bg-[#F5F2E8] dark:bg-[#1C2D43]" : "bg-gray-300 dark:bg-[#1C2D43]"}`}
+              style={{ opacity: isDeleteAllowed ? 1 : 0.5 }}
             >
               <MaterialCommunityIcons
                 name="delete-outline"
                 size={20}
-                color={themeColor(isAllowed ? "#E53935" : "#777")}
+                color={themeColor(isDeleteAllowed ? "#E53935" : "#777")}
               />
             </TouchableOpacity>
           </View>
