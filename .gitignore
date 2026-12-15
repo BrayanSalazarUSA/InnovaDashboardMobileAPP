@@ -56,3 +56,6 @@ config/google-services.json
 
 # Copias temporales del historial para compilar versiones viejas
 /.rollback/
+
+# Compilaciones de Android: GitHub no acepta archivos de más de 100 MB
+builds/*.apk
