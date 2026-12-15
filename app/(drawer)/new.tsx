@@ -7,6 +7,7 @@ import {
 import { LocalDraftReport } from "@/types/LocalDraftReport";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
+import * as Clipboard from "expo-clipboard";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,9 +27,9 @@ import {
 import { Switch } from "react-native-gesture-handler";
 import { ApiService } from "../../services/api";
 import { recordDiagnostic } from "../../utils/diagnostics";
+import { submissionFailureFeedback, submissionSupportDetails } from "@/utils/submissionErrors";
 import { countReportEvidence, evidenceRequirementText } from "../../utils/reportEvidence";
 import { ReportEvidenceRulesService } from "@/services/reportEvidenceRules";
-import { MobileAuthError } from "@/services/mobileAuth";
 import type { ReportEvidenceRule } from "@/types/reportEvidenceRule";
 import Header from "../components/common/Header";
 import { useAuth } from "../_providers/AuthProvider";
@@ -70,29 +71,9 @@ type FormFeedback = {
   actionLabel: string;
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
   reauthenticate?: boolean;
+  reference?: string;
+  supportDetails?: string;
 };
-
-function cleanSubmitErrorMessage(rawMessage?: string) {
-  const fallback =
-    "No se pudo enviar el reporte. Revisa la información e intenta nuevamente.";
-  if (!rawMessage) return fallback;
-
-  const jsonMatch = rawMessage.match(/\{.*\}/s);
-  if (jsonMatch) {
-    try {
-      const payload = JSON.parse(jsonMatch[0]);
-      return payload.details || payload.error || payload.message || fallback;
-    } catch {
-      // Keep the cleaner fallback below if the backend text is not valid JSON.
-    }
-  }
-
-  if (/detalles.*reporte.*vac/i.test(rawMessage)) {
-    return "Agrega una descripción breve del incidente antes de enviar el reporte.";
-  }
-
-  return rawMessage.replace(/^Error HTTP \d+:\s*/i, "").trim() || fallback;
-}
 
 export default function NewReport() {
   const { themeStyle, themeColor, dark } = useAppTheme();
@@ -122,6 +103,7 @@ export default function NewReport() {
   ========================== */
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [feedbackCopied, setFeedbackCopied] = useState(false);
 
   const [propertyId, setPropertyId] = useState("");
   const [incidentId, setIncidentId] = useState("");
@@ -656,13 +638,24 @@ export default function NewReport() {
       }
       submissionLock.current = true;
       const releaseSession = holdSessionForUpload();
+      let submissionStage = "draft";
       try {
         setSubmitting(true);
         const savedDraft = await persistCurrentDraft();
         await DraftService.flushPendingWrites();
+        submissionStage = "prepare";
 
-        // 🟢 Imágenes nuevas (locales)
-        const newImages = images.filter((img) => !img.isRemote);
+        // Submit the durable draft copies, not gallery/cache URIs that may expire.
+        const durableDraft = savedDraft
+          ? await DraftService.getById(savedDraft.localId)
+          : null;
+        if (savedDraft && !durableDraft) {
+          throw new Error("No se pudo recuperar el borrador guardado. Vuelve a abrirlo antes de enviar.");
+        }
+        const newImages = (durableDraft?.images || images).filter((img) => !img.isRemote);
+        if (newImages.some((image) => image.missing)) {
+          throw new Error("Falta una evidencia del borrador. Vuelve a adjuntarla antes de enviar.");
+        }
         const selectedProperty = properties.find(
           (p) => String(p.id) === String(confirmedPropertyId),
         );
@@ -713,13 +706,18 @@ export default function NewReport() {
             pcCaptures,
           };
 
+          submissionStage = "send";
           const result = await ApiService.createReport(payload, session);
           if (result?.reportId && (savedDraft?.localId || draftIdentity.current)) {
             await DraftService.markSubmitted(savedDraft?.localId || draftIdentity.current!, result.reportId);
             if (savedDraft) setResumedDraft({ ...savedDraft, submittedReportId: result.reportId });
           }
-          if (result?.failedCaptureCount > 0 || result?.failedEvidenceCount > 0) {
-            setFormFeedback({ title: "Reporte creado; faltan evidencias", message: "El reporte ya existe. Conservamos el borrador; vuelve a enviar para completar las evidencias sin crear otro reporte.", actionLabel: "Revisar reporte", icon: "alert-circle-outline" });
+          if (result?.status === "partial" || result?.failedCaptureCount > 0 || result?.failedEvidenceCount > 0) {
+            const failure = Object.assign(new Error(result.failedCaptureDetails || "No se confirmó la vinculación de todas las capturas del PC."), { stage: "link" });
+            const context = { reportId: result.reportId, submissionId: savedDraft?.localId || draftIdentity.current };
+            const entry = recordDiagnostic({ source: "reports.link-captures", message: "Reporte creado con evidencias pendientes.", error: failure, extra: context });
+            setFeedbackCopied(false);
+            setFormFeedback({ title: `Reporte #${result.reportId} guardado; faltan evidencias`, message: `${failure.message} El borrador se conserva. Vuelve a enviar para completar este mismo reporte.`, actionLabel: "Revisar evidencias", icon: "alert-circle-outline", reference: entry.id, supportDetails: submissionSupportDetails(entry, failure, context) });
             return;
           }
 
@@ -729,6 +727,11 @@ export default function NewReport() {
         // ✏️ EDITAR REPORTE EXISTENTE
         // ==========================
         if (isEditMode && id) {
+          submissionStage = "update";
+          let failedEvidenceCount = 0;
+          let failedCaptureCount = 0;
+          const failedNames: string[] = [];
+          const failureReasons: string[] = [];
           // 1️⃣ Actualizar datos del reporte
           await ApiService.updateReport(
             id,
@@ -754,24 +757,24 @@ export default function NewReport() {
 
           // 2️⃣ Subir SOLO imágenes nuevas
           if (newImages.length > 0) {
-            const failedEvidenceCount =
-              await ApiService.uploadPendingEvidencesSafely(
-                id,
-                newImages.map((img, index) => ({
-                  uri: img.uri,
-                  type: img.type || "image/jpeg",
-                  name: img.name || `evidence_${index}.jpg`,
-                  file: img.file,
-                })),
-                user?.id ?? monitorId,
-              );
-
-            if (failedEvidenceCount > 0) {
-              Alert.alert(
-                "Reporte actualizado",
-                `${failedEvidenceCount} evidencia(s) no se pudieron subir. El resto del reporte quedo guardado.`,
-              );
-            }
+            failedEvidenceCount = await ApiService.uploadPendingEvidencesSafely(
+              id,
+              newImages.map((img, index) => ({
+                uri: img.uri,
+                type: img.type || "image/jpeg",
+                name: img.name || `evidence_${index}.jpg`,
+                file: img.file,
+              })),
+              user?.id ?? monitorId,
+              (uploaded: { uri: string }) => {
+                // Confirmed uploads belong to the server; only retry pending files.
+                setImages((previous) => previous.filter((image) => image.isRemote || image.uri !== uploaded.uri));
+              },
+              (file: { name?: string }, error: Error) => {
+                failedNames.push(file.name || "Archivo sin nombre");
+                failureReasons.push(`${file.name || "Archivo sin nombre"}: ${error.message}`);
+              },
+            );
           }
 
           // 3️⃣ Vincular las evidencias del PC (no se suben bytes, solo IDs)
@@ -782,13 +785,27 @@ export default function NewReport() {
                 pcCaptures.map((capture) => capture.id),
                 normalizeId(user?.id ?? monitorId),
               );
-            } catch (e: any) {
-              Alert.alert(
-                "Reporte actualizado",
-                "Las evidencias del PC no se pudieron vincular. El resto del reporte quedo guardado. " +
-                  (e?.message || ""),
-              );
+            } catch (error: any) {
+              failedCaptureCount = pcCaptures.length;
+              failureReasons.push(error?.message || "No se confirmaron las capturas del PC.");
             }
+          }
+          if (failedEvidenceCount > 0 || failedCaptureCount > 0) {
+            const failure = Object.assign(new Error(failureReasons.join("\n")), { stage: failedEvidenceCount > 0 ? "upload" : "link" });
+            const context = { isEditMode: true, reportId: id, submissionId: draftIdentity.current };
+            const entry = recordDiagnostic({ source: "reports.attachments", message: "Reporte actualizado con evidencias pendientes.", error: failure, extra: context });
+            const files = failedNames.length ? `Archivos pendientes: ${failedNames.slice(0, 3).join(", ")}${failedNames.length > 3 ? ` y ${failedNames.length - 3} más` : ""}. ` : "";
+            const captureNames = pcCaptures.slice(0, 3).map((capture) => `#${capture.id} (${capture.stationName || capture.stationCode})`).join(", ");
+            setFeedbackCopied(false);
+            setFormFeedback({
+              title: `Reporte #${id} actualizado; faltan evidencias`,
+              message: `${files}${failedCaptureCount ? `Capturas del PC pendientes: ${captureNames}${pcCaptures.length > 3 ? ` y ${pcCaptures.length - 3} más` : ""}. ` : ""}Los datos del reporte quedaron guardados. Conservamos las evidencias pendientes en este formulario para que puedas volver a enviarlas. Los archivos ya confirmados no se subirán otra vez.`,
+              actionLabel: "Revisar evidencias",
+              icon: "alert-circle-outline",
+              reference: entry.id,
+              supportDetails: submissionSupportDetails(entry, failure, context),
+            });
+            return;
           }
         }
 
@@ -799,12 +816,15 @@ export default function NewReport() {
         resetForm();
         router.replace("/(drawer)");
       } catch (e: any) {
+        const failure = Object.assign(e instanceof Error ? e : new Error(String(e)), { stage: e?.stage || submissionStage });
+        const context = { isEditMode, reportId: id, submissionId: draftIdentity.current };
+        const feedback = submissionFailureFeedback(failure, context);
+        const entry = recordDiagnostic({ source: "reports.submit", message: feedback.message, error: failure, extra: context });
+        setFeedbackCopied(false);
         setFormFeedback({
-          title: e instanceof MobileAuthError && e.status === 401 ? "Vuelve a ingresar" : "No se pudo enviar",
-          reauthenticate: e instanceof MobileAuthError && e.status === 401,
-          message: cleanSubmitErrorMessage(e?.message),
-          actionLabel: e instanceof MobileAuthError && e.status === 401 ? "Volver a ingresar" : "Revisar reporte",
-          icon: "alert-circle-outline",
+          ...feedback,
+          reference: entry.id,
+          supportDetails: submissionSupportDetails(entry, failure, context),
         });
       } finally {
         submissionLock.current = false;
@@ -852,12 +872,13 @@ export default function NewReport() {
       }
       openPropertyConfirmation();
     } catch (error) {
-      const needsLogin = error instanceof MobileAuthError && error.status === 401;
-      const message = error instanceof Error ? error.message : "No se pudieron consultar los requisitos. Intenta nuevamente.";
-      setRuleError(message);
-      setFormFeedback({ title: needsLogin ? "Vuelve a ingresar" : "No se pudieron consultar los requisitos",
-        message, actionLabel: needsLogin ? "Volver a ingresar" : "Entendido",
-        icon: "alert-circle-outline", reauthenticate: needsLogin });
+      const failure = Object.assign(error instanceof Error ? error : new Error(String(error)), { stage: "rules" });
+      const context = { submissionId: draftIdentity.current };
+      const feedback = submissionFailureFeedback(failure, context);
+      const entry = recordDiagnostic({ source: "reports.rules", message: feedback.message, error: failure, extra: context });
+      setRuleError(feedback.message);
+      setFeedbackCopied(false);
+      setFormFeedback({ ...feedback, reference: entry.id, supportDetails: submissionSupportDetails(entry, failure, context) });
     } finally { ruleCheckLock.current = false; setCheckingRule(false); }
   }, [submitting, isEditMode, openPropertyConfirmation, session, images, pcCaptures, resumedDraft?.submittedReportId]);
 
@@ -1318,8 +1339,8 @@ export default function NewReport() {
         onRequestClose={() => setFormFeedback(null)}
       >
         <View className="flex-1 justify-center bg-black/60 px-5">
-          <View className="overflow-hidden rounded-[30px] border border-[#E8D9A3] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-2xl">
-            <View className="bg-[#FFF8E6] dark:bg-[#0C1422] px-6 py-6">
+          <View style={{ maxHeight: "85%" }} className="overflow-hidden rounded-[30px] border border-[#E8D9A3] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-2xl">
+            <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 24 }} className="bg-[#FFF8E6] dark:bg-[#0C1422]">
               <View className="h-16 w-16 items-center justify-center rounded-3xl border border-[#F2DEA2] dark:border-[#637A95] bg-white dark:bg-[#152238] shadow-sm">
                 <MaterialCommunityIcons
                   name={formFeedback?.icon || "alert-circle-outline"}
@@ -1328,18 +1349,23 @@ export default function NewReport() {
                 />
               </View>
 
-              <Text className="mt-5 text-[11px] font-bold uppercase tracking-[0.28em] text-[#A67C00] dark:text-[#E0B035]">
-                Información requerida
-              </Text>
-              <Text className="mt-2 text-[25px] font-extrabold leading-8 text-[#0F172A] dark:text-[#E8EDF5]">
+              <Text accessibilityRole="header" className="mt-5 text-[25px] font-extrabold leading-8 text-[#0F172A] dark:text-[#E8EDF5]">
                 {formFeedback?.title}
               </Text>
               <Text className="mt-3 text-base leading-6 text-[#475569] dark:text-[#7CC4FF]">
                 {formFeedback?.message}
               </Text>
-            </View>
+              {formFeedback?.reference ? <Text selectable className="mt-3 text-sm text-[#475569] dark:text-[#AAB9CD]">Referencia para soporte: {formFeedback.reference}</Text> : null}
+            </ScrollView>
 
             <View className="px-6 py-5">
+              {formFeedback?.supportDetails ? <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  void Clipboard.setStringAsync(formFeedback?.supportDetails || "").then(() => setFeedbackCopied(true)).catch(() => Alert.alert("No se pudo copiar", "Envía una captura de este mensaje con la referencia para soporte."));
+                }}
+                style={{ minHeight: 48, justifyContent: "center", marginBottom: 8 }}
+              ><Text className="text-center text-base font-semibold text-[#006BB3] dark:text-[#7CC4FF]">{feedbackCopied ? "Información copiada" : "Copiar para soporte"}</Text></TouchableOpacity> : null}
               <TouchableOpacity
                 onPress={() => {
                   if (!formFeedback?.reauthenticate) { setFormFeedback(null); return; }

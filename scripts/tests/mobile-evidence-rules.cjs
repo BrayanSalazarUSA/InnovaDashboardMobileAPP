@@ -68,6 +68,8 @@ function load(file, mocks, globals = {}) {
   for (const rule of [null, { minPhotos: 0.5, minVideos: 0, minTotal: 1 }, { minPhotos: 2, minVideos: 2, minTotal: 1 }]) assert.throws(() => rules.parseEvidenceRule(rule));
   status = 401;
   await assert.rejects(() => rules.ReportEvidenceRulesService.getEffective(session), error => error instanceof auth.MobileAuthError && error.status === 401);
+  status = 403;
+  await assert.rejects(() => rules.ReportEvidenceRulesService.getEffective(session), error => error.status === 403 && !(error instanceof auth.MobileAuthError));
 
   let responseStatus = 200; let ruleLoads = 0; const uploads = [];
   const api = load('services/api.js', {

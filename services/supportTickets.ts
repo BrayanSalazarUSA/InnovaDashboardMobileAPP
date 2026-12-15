@@ -68,7 +68,7 @@ async function parseResponse(response: Response) {
   if (!response.ok) {
     const message =
       typeof data === "string" ? data : data?.message || JSON.stringify(data);
-    throw new Error(message || `HTTP ${response.status}`);
+    throw Object.assign(new Error(message || `HTTP ${response.status}`), { status: response.status, stage: "support" });
   }
 
   return data;

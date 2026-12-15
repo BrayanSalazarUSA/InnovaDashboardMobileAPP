@@ -27,6 +27,7 @@ import UserAvatar from "../components/common/UserAvatar";
 import AppVersionFooter from "../_components/AppVersionFooter";
 import { useAuth } from "../_providers/AuthProvider";
 import { recordDiagnostic } from "../../utils/diagnostics";
+import { submissionFailureFeedback, submissionSupportDetails } from "@/utils/submissionErrors";
 import type { ReportImage } from "./new";
 import ImageUploader from "../components/ui/ImageUploader";
 import MonitorPicker from "../components/ui/MonitorPicker";
@@ -607,6 +608,8 @@ export default function SupportTicketsScreen() {
 
   const uploadImages = async (ticketId: number) => {
     let failed = 0;
+    const failedNames: string[] = [];
+    const supportDetails: string[] = [];
     const localImages = images.filter((image) => !image.isRemote);
 
     for (const [index, image] of localImages.entries()) {
@@ -615,22 +618,28 @@ export default function SupportTicketsScreen() {
           ticketId,
           {
             uri: image.uri,
-            type: "image/jpeg",
-            name: `support_evidence_${index + 1}.jpg`,
+            type: image.type || "image/jpeg",
+            name: image.name || `support_evidence_${index + 1}.jpg`,
           },
           requestIdentity,
         );
+        setImages((previous) => previous.filter((item) => item.isRemote || item.uri !== image.uri));
       } catch (error) {
         failed += 1;
-        recordDiagnostic({
+        const name = image.name || `Foto ${index + 1}`;
+        failedNames.push(name);
+        const failure = Object.assign(error instanceof Error ? error : new Error(String(error)), { fileName: name, stage: "upload" });
+        const entry = recordDiagnostic({
           source: "supportTickets.uploadImage",
           message: "No se pudo subir una evidencia del caso de soporte.",
-          error,
+          error: failure,
+          extra: { ticketId, name },
         });
+        supportDetails.push(submissionSupportDetails(entry, failure, { reportId: ticketId, kind: "support" }));
       }
     }
 
-    return failed;
+    return { failed, failedNames, supportDetails: supportDetails.join("\n\n") };
   };
 
   const finishSubmit = async (payload: any, selectedRelationship?: any | null) => {
@@ -658,7 +667,21 @@ export default function SupportTicketsScreen() {
       );
     }
 
-    const failed = await uploadImages(saved.id);
+    if (!["number", "string"].includes(typeof saved?.id)
+        || !Number.isSafeInteger(Number(saved.id)) || Number(saved.id) <= 0) {
+      throw new Error("El servidor no confirmó el número del caso. Conservamos el formulario y las fotos para revisarlo.");
+    }
+    // Keep the confirmed case identity before uploading photos so retries update it.
+    setEditingTicket(saved);
+    const { failed, failedNames, supportDetails } = await uploadImages(saved.id);
+    if (failed > 0) {
+      Alert.alert(
+        "Caso guardado; faltan fotos",
+        `El caso #${saved.id} ya está guardado. No se pudieron subir: ${failedNames.slice(0, 3).join(", ")}${failedNames.length > 3 ? ` y ${failedNames.length - 3} más` : ""}. Conservamos las fotos pendientes en este formulario. Vuelve a enviarlas para completar este mismo caso.`,
+        [{ text: "Revisar fotos" }, { text: "Copiar para soporte", onPress: () => { void Clipboard.setStringAsync(supportDetails).catch(() => {}); } }],
+      );
+      return;
+    }
     setFormVisible(false);
     setSimilarVisible(false);
     setSimilarSuggestions([]);
@@ -717,12 +740,17 @@ export default function SupportTicketsScreen() {
 
       await finishSubmit(payload, null);
     } catch (error: any) {
-      recordDiagnostic({
+      const context = { kind: "support" as const, reportId: editingTicket?.id };
+      const feedback = submissionFailureFeedback(error, context);
+      const entry = recordDiagnostic({
         source: "supportTickets.submit",
-        message: "No se pudo guardar el caso de soporte.",
+        message: feedback.message,
         error,
       });
-      Alert.alert("Error", error?.message || "No se pudo guardar el caso.");
+      Alert.alert(feedback.title, `${feedback.message}\n\nReferencia para soporte: ${entry.id}`, [
+        { text: "Volver al caso" },
+        { text: "Copiar para soporte", onPress: () => { void Clipboard.setStringAsync(submissionSupportDetails(entry, error, context)).catch(() => {}); } },
+      ]);
     } finally {
       setSaving(false);
     }
@@ -811,7 +839,7 @@ export default function SupportTicketsScreen() {
         ...requestIdentity,
       });
 
-      const failed = await uploadImages(suggestion.ticketId);
+      const { failed } = await uploadImages(suggestion.ticketId);
 
       if (closeAfterUpdate) {
         await SupportTicketsApi.close(

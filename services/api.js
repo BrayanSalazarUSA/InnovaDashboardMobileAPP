@@ -161,8 +161,14 @@ async function appendEvidenceToFormData(formData, file, index) {
 
 async function appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles) {
   for (const [index, file] of evidenceFiles.entries()) {
-    const prepared = await prepareSilentVideo(file, temporaryFiles);
-    await appendEvidenceToFormData(formData, prepared, index);
+    try {
+      const prepared = await prepareSilentVideo(file, temporaryFiles);
+      await appendEvidenceToFormData(formData, prepared, index);
+    } catch (error) {
+      error.fileName = file.name || `Evidencia ${index + 1}`;
+      error.stage = "prepare";
+      throw error;
+    }
   }
 }
 
@@ -261,6 +267,7 @@ export const ApiService = {
   },
   createReport: async (data, session) => {
     const temporaryFiles = [];
+    let stage = "rules";
     try {
       const evidenceFiles = normalizeEvidenceFiles(data.evidences || []);
 
@@ -285,8 +292,10 @@ export const ApiService = {
       if (linkedCaptureIds.length > 0) {
         formData.append("linkedCaptureIds", JSON.stringify(linkedCaptureIds));
       }
+      stage = "prepare";
       await appendEvidencesToFormData(formData, evidenceFiles, temporaryFiles);
 
+      stage = "send";
       const response = await controlledFetch(`${API_URL}/pending-reports`, {
         method: "POST",
         headers: {
@@ -300,14 +309,23 @@ export const ApiService = {
       const textResponse = await response.text();
       const result = parseApiPayload(textResponse);
 
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         throw new MobileAuthError("Tu sesión ya no es válida. Vuelve a ingresar; el reporte permanece como borrador.", "REPORT_SESSION_EXPIRED", 401);
       }
       if (!response.ok) {
         const backendMessage = getErrorMessageFromPayload(result);
-        throw new Error(
+        const error = new Error(
           backendMessage ||
             `Error HTTP ${response.status}: ${JSON.stringify(result)}`,
+        );
+        error.status = response.status;
+        throw error;
+      }
+
+      if (!["number", "string"].includes(typeof result?.reportId)
+          || !Number.isSafeInteger(Number(result.reportId)) || Number(result.reportId) <= 0) {
+        throw new Error(
+          "El servidor no confirmó el número del reporte. Conservamos el borrador; puedes volver a enviarlo sin crear otro reporte.",
         );
       }
 
@@ -315,7 +333,11 @@ export const ApiService = {
     } catch (error) {
       console.error("Error completo al enviar reporte:", error);
       if (error instanceof MobileAuthError) throw error;
-      throw new Error(normalizeNetworkErrorMessage(error));
+      const normalized = new Error(normalizeNetworkErrorMessage(error));
+      normalized.stage = error.stage || stage;
+      normalized.fileName = error.fileName;
+      normalized.status = error.status;
+      throw normalized;
     } finally {
       await cleanupSilentVideos(temporaryFiles);
     }
@@ -350,26 +372,30 @@ export const ApiService = {
       }
 
       if (!response.ok) {
-        throw new Error(
+        const error = new Error(
           `Error HTTP ${response.status}: ${JSON.stringify(result)}`,
         );
+        error.status = response.status;
+        throw error;
       }
 
       return result;
     } catch (error) {
       console.error("Error al añadir evidencias:", error);
+      error.stage = error.stage || "upload";
+      if (evidences?.length === 1) error.fileName = evidences[0].name || "Evidencia adjunta";
       throw error;
     } finally {
       await cleanupSilentVideos(temporaryFiles);
     }
   },
-  uploadPendingEvidencesSafely: async (reportId, evidences = [], userId) => {
+  uploadPendingEvidencesSafely: async (reportId, evidences = [], userId, onUploaded, onFailed) => {
     if (!reportId || evidences.length === 0) return 0;
 
     let failedEvidenceCount = 0;
     for (const [index, file] of evidences.entries()) {
       try {
-        await retryUpload(
+        const result = await retryUpload(
           () =>
             ApiService.addPendingEvidences(
               reportId,
@@ -385,12 +411,14 @@ export const ApiService = {
             ),
           2,
         );
+        onUploaded?.(file, result);
       } catch (uploadError) {
         console.error(
           `Error al subir evidencia ${index + 1}/${evidences.length}:`,
           uploadError,
         );
         failedEvidenceCount += 1;
+        onFailed?.(file, uploadError);
       }
     }
 
@@ -428,12 +456,15 @@ export const ApiService = {
 
       if (!response.ok) {
         console.error(" Error al actualizar reporte:", result);
-        throw new Error(result?.error || "Error al actualizar reporte");
+        const error = new Error(result?.error || "Error al actualizar reporte");
+        error.status = response.status;
+        throw error;
       }
 
       return result;
     } catch (error) {
       console.error(" Error en updateReport:", error.message);
+      error.stage = "update";
       throw error;
     }
   },

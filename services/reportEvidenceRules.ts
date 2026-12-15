@@ -36,8 +36,11 @@ export const ReportEvidenceRulesService = {
         headers: { Accept: "application/json", Authorization: authorization },
         signal: controller.signal,
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         throw new MobileAuthError("Tu sesión ya no es válida. Vuelve a ingresar; tu borrador permanece guardado en este celular.", "REPORT_SESSION_EXPIRED", 401);
+      }
+      if (response.status === 403) {
+        throw Object.assign(new Error("El servidor no permitió consultar los requisitos con los permisos de esta sesión."), { status: 403, stage: "rules" });
       }
       if (!response.ok) throw new Error("No se pudieron consultar los requisitos de evidencias. Intenta nuevamente.");
       return parseEvidenceRule(await response.json());

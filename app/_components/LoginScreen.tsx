@@ -128,9 +128,6 @@ export default function LoginScreen() {
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
 
   const loadUsers = async () => {
     setLoadingUsers(true);
@@ -152,25 +149,6 @@ export default function LoginScreen() {
   useEffect(() => {
     void loadUsers();
   }, []);
-
-  useEffect(() => {
-    if (!lockedUntil) return;
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [lockedUntil]);
-
-  const lockSeconds = lockedUntil
-    ? Math.max(Math.ceil((lockedUntil - now) / 1000), 0)
-    : 0;
-  const isLocked = lockSeconds > 0;
-
-  useEffect(() => {
-    if (lockedUntil && lockSeconds === 0) {
-      setLockedUntil(null);
-      setFailedAttempts(0);
-      setErrorMessage(null);
-    }
-  }, [lockSeconds, lockedUntil]);
 
   const visibleUsers = useMemo(() => {
     const needle = normalizeSearch(search);
@@ -211,21 +189,10 @@ export default function LoginScreen() {
   const changeUser = () => {
     setSelectedUser(null);
     resetCredentials();
-    setFailedAttempts(0);
-    setLockedUntil(null);
-  };
-
-  const registerLocalFailure = () => {
-    const nextAttempts = failedAttempts + 1;
-    setFailedAttempts(nextAttempts);
-    if (nextAttempts >= 3) {
-      setLockedUntil(Date.now() + 30_000);
-      setNow(Date.now());
-    }
   };
 
   const submit = async () => {
-    if (!selectedUser || !canSubmit || submitting || isLocked) return;
+    if (!selectedUser || !canSubmit || submitting) return;
 
     setSubmitting(true);
     setErrorMessage(null);
@@ -254,7 +221,6 @@ export default function LoginScreen() {
         return;
       }
 
-      registerLocalFailure();
       setPassword("");
       setConfirmation("");
       setErrorMessage(
@@ -512,9 +478,7 @@ export default function LoginScreen() {
                 <View style={themeStyle(styles.formError)}>
                   <Ionicons name="alert-circle-outline" size={20} color={themeColor("#B42318")} />
                   <Text style={themeStyle(styles.formErrorText)}>
-                    {isLocked
-                      ? `Espera ${lockSeconds} segundos para volver a intentar.`
-                      : errorMessage}
+                    {errorMessage}
                   </Text>
                 </View>
               ) : null}
@@ -523,25 +487,25 @@ export default function LoginScreen() {
                 cssInterop={false}
                 activeOpacity={0.85}
                 onPress={() => void submit()}
-                disabled={!canSubmit || submitting || isLocked}
+                disabled={!canSubmit || submitting}
                 accessibilityRole="button"
                 accessibilityLabel={
                   isFirstAccess ? "Crear contraseña e iniciar turno" : "Iniciar turno"
                 }
-                accessibilityState={{ disabled: !canSubmit || submitting || isLocked, busy: submitting }}
+                accessibilityState={{ disabled: !canSubmit || submitting, busy: submitting }}
                 style={themeStyle({
                   ...styles.submitButton,
-                  backgroundColor: !canSubmit || submitting || isLocked ? colors.disabled : colors.blue,
+                  backgroundColor: !canSubmit || submitting ? colors.disabled : colors.blue,
                 })}
               >
                 {submitting ? (
                   <ActivityIndicator color={themeColor("#FFFFFF")} />
                 ) : (
                   <>
-                    <Text style={themeStyle({ ...styles.submitText, color: !canSubmit || isLocked ? colors.disabledInk : "#FFFFFF" })}>
+                    <Text style={themeStyle({ ...styles.submitText, color: !canSubmit ? colors.disabledInk : "#FFFFFF" })}>
                       {isFirstAccess ? "Crear e iniciar turno" : "Iniciar turno"}
                     </Text>
-                    <Ionicons name="arrow-forward" size={21} color={themeColor(!canSubmit || isLocked ? colors.disabledInk : "#FFFFFF")} />
+                    <Ionicons name="arrow-forward" size={21} color={themeColor(!canSubmit ? colors.disabledInk : "#FFFFFF")} />
                   </>
                 )}
               </TouchableOpacity>
